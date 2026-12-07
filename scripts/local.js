@@ -94,7 +94,13 @@ try {
 
   if (!dbOnly) {
     step("Starting the app with offline login on http://localhost:5173");
-    await run("npm", ["run", "dev"], { AUTH_MODE: "dev", VITE_AUTH_MODE: "dev" });
+    // one person (or the browser tests, from one IP) on their own machine: the production
+    // limit per minute would throttle the test suite, so allow far more locally
+    await run("npm", ["run", "dev"], {
+      AUTH_MODE: "dev",
+      VITE_AUTH_MODE: "dev",
+      RATE_LIMIT_PER_MINUTE: process.env.LOCAL_RATE_LIMIT_PER_MINUTE || "5000",
+    });
   }
 } catch (err) {
   console.error(`\n✖ ${err.message}`);

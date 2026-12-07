@@ -42,6 +42,21 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // rules change only here or in Settings (which passes onAdded), so they load once;
+  // transactions reload whenever one is added, edited or deleted
+  const [rulesVersion, setRulesVersion] = useState(0);
+  useEffect(() => {
+    if (!sqid) return;
+    let cancelled = false;
+    api
+      .get<RecurringRule[]>("/recurring")
+      .then((r) => !cancelled && setRules(r.data))
+      .catch(() => {}); // only a suggestion; stay quiet if it can't load
+    return () => {
+      cancelled = true;
+    };
+  }, [sqid, rulesVersion]);
+
   useEffect(() => {
     if (!sqid) return;
     let cancelled = false;
@@ -50,13 +65,10 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
       startDate: dayjs().subtract(LOOKBACK_MONTHS, "month").startOf("month").toISOString(),
       endDate: dayjs().endOf("day").toISOString(),
     };
-    Promise.all([api.get<TransactionRow[]>(`/transaction/user/${sqid}`, { params }), api.get<RecurringRule[]>("/recurring")])
-      .then(([t, r]) => {
-        if (cancelled) return;
-        setRows(t.data);
-        setRules(r.data);
-      })
-      .catch(() => {}); // only a suggestion; stay quiet if it can't load
+    api
+      .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params })
+      .then((t) => !cancelled && setRows(t.data))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -94,6 +106,7 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
         start_period: dayjs(s.next_date).format("YYYY-MM"),
       });
       notifications.show({ message: `“${s.name}” will be added every month.`, color: "green" });
+      setRulesVersion((v) => v + 1);
       notifyTransactionsChanged();
       onAdded?.();
     } catch {

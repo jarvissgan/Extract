@@ -352,7 +352,8 @@ const RecurringSection = () => {
       title="Recurring transactions"
       description="Bills, subscriptions and salary added automatically every month on the chosen day (the last day of shorter months). Paused rules skip months while paused."
     >
-      <RecurringSuggestions withCard={false} onAdded={() => load().catch(() => {})} />
+      {/* remounts (re-reading the rules) when one is added or deleted here */}
+      <RecurringSuggestions key={rules.length} withCard={false} onAdded={() => load().catch(() => {})} />
       {rules.length > 0 && isMobile && (
         <Stack gap={0} mb="md">
           {rules.map((r, i) => {

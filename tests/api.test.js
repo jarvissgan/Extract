@@ -95,6 +95,14 @@ test("users can only read their own account", async () => {
   assert.equal((await api("GET", `/user/${state.aliceSqid}`, { as: bob })).status, 403);
 });
 
+test("user codes are case-sensitive: a code differing only in case is another user", async () => {
+  // swap the case of every letter: a different code that a case-insensitive column matched
+  const swapped = state.aliceSqid.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+  assert.notEqual(swapped, state.aliceSqid);
+  const [row] = await query("SELECT COUNT(*) AS n FROM users WHERE user_sqid = ?", [swapped]);
+  assert.equal(Number(row.n), 0);
+});
+
 test("creates and lists transactions", async () => {
   const created = await api("POST", "/transaction", { as: alice, body: newTransaction() });
   assert.equal(created.status, 200);

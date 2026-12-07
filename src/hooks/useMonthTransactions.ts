@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useLocation, useSearchParams } from "react-router";
 import api from "../lib/api";
@@ -49,17 +49,23 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
   // exact instants, so the server (which stores UTC) filters on the user's local time
   const startDate = start.toISOString();
   const endDate = end.toISOString();
+  // the spinner only for a new range; a refresh after an add or edit keeps the page (and
+  // anything being typed into it) on screen
+  const shownRange = useRef("");
 
   useEffect(() => {
     if (!sqid) return;
     let cancelled = false;
-    setLoading(true);
+    const range = `${sqid}|${startDate}|${endDate}`;
+    if (shownRange.current !== range) setLoading(true);
     setError(false);
 
     api
       .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params: { startDate, endDate } })
       .then((res) => {
-        if (!cancelled) setTransactions(res.data.map(toTransaction));
+        if (cancelled) return;
+        setTransactions(res.data.map(toTransaction));
+        shownRange.current = range;
       })
       .catch((err) => {
         console.error(`Unable to load transactions for ${sqid}`, err);
