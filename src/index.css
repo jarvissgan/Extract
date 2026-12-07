@@ -36,6 +36,30 @@ body {
   color: var(--mantine-primary-color-filled);
 }
 
+/* phones: messages sit just above the tab bar (the offset is 0 when there is no tab bar) */
+@media (max-width: 47.99em) {
+  .mantine-Notifications-root[data-position="bottom-center"] {
+    bottom: calc(var(--app-shell-footer-offset, 0rem) + env(safe-area-inset-bottom) + 8px);
+  }
+}
+
+/* Settings categories: a fixed-width list beside the content, or one scrollable row on phones */
+.settings-tabs[data-orientation="vertical"] {
+  flex: 0 0 200px;
+  align-self: flex-start;
+  position: sticky;
+  top: 76px;
+}
+.settings-tabs[data-orientation="horizontal"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.settings-tabs[data-orientation="horizontal"] > * {
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
 /* ---------- A mode: butter yellow and pink ---------- */
 /* flat butter yellow with a faint honeycomb, no gradients */
 [data-appearance="a"] body {

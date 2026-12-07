@@ -1,7 +1,8 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { Card, Center, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Card, Center, Grid, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
 import dayjs from "dayjs";
+import { useMediaQuery } from "@mantine/hooks";
 import BudgetPace from "../components/BudgetPace";
 import CategoryBreakdown from "../components/CategoryBreakdown";
 import MonthHeader from "../components/MonthHeader";
@@ -18,7 +19,7 @@ const Figure = ({ label, value, color, note }: { label: string; value: string; c
     <Text size="sm" c="dimmed" fw={500}>
       {label}
     </Text>
-    <Text className="amount" fz={{ base: 22, sm: 28 }} fw={700} c={color}>
+    <Text className="amount" fz={{ base: 20, sm: 26 }} fw={700} c={color}>
       {value}
     </Text>
     {note}
@@ -33,6 +34,8 @@ const Home = () => {
   // the name chosen in setup or Settings; the login's name only until the account exists
   const firstName = user?.username?.trim().split(/\s+/)[0] || authUser?.given_name || authUser?.name || "there";
   const { month, setMonth } = useSelectedMonth();
+  // lg and up (1200px): a side column for where the money went
+  const wide = useMediaQuery("(min-width: 75em)", false, { getInitialValueInEffect: false });
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
   const previous = useMonthTransactions(month.subtract(1, "month"));
 
@@ -52,7 +55,7 @@ const Home = () => {
     .map(([key]) => findCategory(categories, key).label);
 
   return (
-    <Stack p={{ base: "md", md: "xl" }} gap="lg" maw={1180}>
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" maw={1500}>
       <MonthHeader title={`Hello, ${firstName}`} month={month} onMonthChange={setMonth} />
 
       {loading ? (
@@ -62,41 +65,53 @@ const Home = () => {
       ) : error ? (
         <Text c="red">Couldn&apos;t load your transactions. Check your connection and refresh the page.</Text>
       ) : (
-        <>
-          <BudgetPace month={month} spent={spent} overCategories={overCategories} />
-          <QuickAddBar />
+        // wide screens: the money and the list on the left, where it went beside them
+        <Grid gutter="md">
+          <Grid.Col span={wide ? 8 : 12}>
+            <Stack gap="md">
+              <BudgetPace month={month} spent={spent} overCategories={overCategories} />
+              <QuickAddBar />
 
-          <Card padding="lg">
-            <SimpleGrid cols={3} spacing={{ base: "sm", sm: "xl" }}>
-              <Figure
-                label="Spent"
-                value={formatMoney(spent)}
-                note={
-                  change !== null ? (
-                    <Group gap={2} c={change > 0 ? "red" : "teal"} wrap="nowrap">
-                      {change > 0 ? <IconArrowUpRight size={14} /> : <IconArrowDownRight size={14} />}
-                      <Text size="xs" c="inherit">
-                        {Math.abs(Math.round(change))}% vs last month
-                      </Text>
-                    </Group>
-                  ) : (
-                    <Text size="xs" c="dimmed">
-                      {expenses.length} expense{expenses.length === 1 ? "" : "s"}
-                    </Text>
-                  )
-                }
-              />
-              <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" />
-              <Figure label="Net" value={`${net < 0 ? "" : "+"}${formatMoney(net)}`} color={net < 0 ? "red" : undefined} />
-            </SimpleGrid>
-          </Card>
+              <Card padding="md">
+                <SimpleGrid cols={3} spacing={{ base: "sm", sm: "xl" }}>
+                  <Figure
+                    label="Spent"
+                    value={formatMoney(spent)}
+                    note={
+                      change !== null ? (
+                        <Group gap={2} c={change > 0 ? "red" : "teal"} wrap="nowrap">
+                          {change > 0 ? <IconArrowUpRight size={14} /> : <IconArrowDownRight size={14} />}
+                          <Text size="xs" c="inherit">
+                            {Math.abs(Math.round(change))}%<Text span inherit visibleFrom="xs"> vs last month</Text>
+                          </Text>
+                        </Group>
+                      ) : (
+                        <Text size="xs" c="dimmed">
+                          {expenses.length} expense{expenses.length === 1 ? "" : "s"}
+                        </Text>
+                      )
+                    }
+                  />
+                  <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" />
+                  <Figure label="Net" value={`${net < 0 ? "" : "+"}${formatMoney(net)}`} color={net < 0 ? "red" : undefined} />
+                </SimpleGrid>
+              </Card>
 
-          {isCurrentMonth && <RecurringSuggestions />}
+              {!wide && isCurrentMonth && <RecurringSuggestions />}
+              {!wide && <CategoryBreakdown transactions={transactions} />}
 
-          <CategoryBreakdown transactions={transactions} />
-
-          <TransactionTable transactions={transactions} emptyText={`No transactions in ${month.format("MMMM YYYY")} yet.`} />
-        </>
+              <TransactionTable transactions={transactions} emptyText={`No transactions in ${month.format("MMMM YYYY")} yet.`} />
+            </Stack>
+          </Grid.Col>
+          {wide && (
+            <Grid.Col span={4}>
+              <Stack gap="md" pos="sticky" top={76}>
+                <CategoryBreakdown transactions={transactions} compact />
+                {isCurrentMonth && <RecurringSuggestions />}
+              </Stack>
+            </Grid.Col>
+          )}
+        </Grid>
       )}
     </Stack>
   );

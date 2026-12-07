@@ -20,6 +20,7 @@ const QuickAddBar = () => {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // "/" jumps here from anywhere
@@ -72,12 +73,14 @@ const QuickAddBar = () => {
       return;
     }
 
+    const submitted = value;
     setSaving(true);
     try {
       const res = await api.post<{ transaction_uuid: string }>("/transaction", { sqid, ...body.data });
       confirmAdded(res.data.transaction_uuid, `${name} · ${type === "income" ? "+" : ""}${formatMoney(amount!)}`);
       notifyTransactionsChanged();
-      setValue("");
+      // clear only what was sent: the next entry may already be typed while this one saved
+      setValue((current) => (current === submitted ? "" : current));
       setError(null);
     } catch {
       notifications.show({ message: "Couldn't add that. Try again later.", color: "red" });
@@ -88,9 +91,11 @@ const QuickAddBar = () => {
 
   const cat = findCategory(categories, category);
   const showPreview = value.trim() && !problem;
+  // the examples line only while typing here, so the bar is one line the rest of the time
+  const showHelp = focused || !!value || !!error;
 
   return (
-    <Card padding="sm">
+    <Card padding="xs" px="sm">
       <form onSubmit={submit}>
         <TextInput
           ref={inputRef}
@@ -114,45 +119,49 @@ const QuickAddBar = () => {
             setValue(e.currentTarget.value);
             setError(null);
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           autoComplete="off"
         />
       </form>
-      <Group gap={6} px={4} mih={24} wrap="wrap">
-        {showPreview ? (
-          <>
-            <Text size="xs" c="dimmed">
-              Enter to add:
-            </Text>
-            <Badge variant="light" color={type === "income" ? "teal" : "gray"} tt="none">
-              {type === "income" ? "Income" : "Expense"}
-            </Badge>
-            <Text size="sm" fw={600}>
-              {name}
-            </Text>
-            <Text size="sm" fw={600} c={type === "income" ? "teal" : undefined} className="tabular">
-              {type === "income" ? "+" : ""}
-              {formatMoney(amount!)}
-            </Text>
-            <Badge variant="light" color={cat.color}>
-              {cat.label}
-            </Badge>
-            <Text size="xs" c="dimmed">
-              {parsed.daysAgo === 0 ? "today" : parsed.daysAgo === 1 ? "yesterday" : date.format("ddd D MMM")}
-              {suggestion && parsed.amount === null ? " · same as last time" : ""}
-            </Text>
-          </>
-        ) : (
-          <Text size="xs" c={error || problem ? "red" : "dimmed"}>
-            {error ?? problem ?? `Try "${EXAMPLES[1]}", "${EXAMPLES[2]}", "${EXAMPLES[3]}", or a name you've used before.`}
-            {!error && !problem && (
-              <Text span inherit visibleFrom="sm">
-                {" "}
-                Press N for the full form.
+      {showHelp && (
+        <Group gap={6} px={4} pb={4} mih={24} wrap="wrap">
+          {showPreview ? (
+            <>
+              <Text size="xs" c="dimmed">
+                Enter to add:
               </Text>
-            )}
-          </Text>
-        )}
-      </Group>
+              <Badge variant="light" color={type === "income" ? "teal" : "gray"} tt="none">
+                {type === "income" ? "Income" : "Expense"}
+              </Badge>
+              <Text size="sm" fw={600}>
+                {name}
+              </Text>
+              <Text size="sm" fw={600} c={type === "income" ? "teal" : undefined} className="tabular">
+                {type === "income" ? "+" : ""}
+                {formatMoney(amount!)}
+              </Text>
+              <Badge variant="light" color={cat.color}>
+                {cat.label}
+              </Badge>
+              <Text size="xs" c="dimmed">
+                {parsed.daysAgo === 0 ? "today" : parsed.daysAgo === 1 ? "yesterday" : date.format("ddd D MMM")}
+                {suggestion && parsed.amount === null ? " · same as last time" : ""}
+              </Text>
+            </>
+          ) : (
+            <Text size="xs" c={error || problem ? "red" : "dimmed"}>
+              {error ?? problem ?? `Try "${EXAMPLES[1]}", "${EXAMPLES[2]}", "${EXAMPLES[3]}", or a name you've used before.`}
+              {!error && !problem && (
+                <Text span inherit visibleFrom="sm">
+                  {" "}
+                  Press N for the full form.
+                </Text>
+              )}
+            </Text>
+          )}
+        </Group>
+      )}
     </Card>
   );
 };

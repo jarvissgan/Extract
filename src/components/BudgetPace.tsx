@@ -31,11 +31,11 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
 
   if (monthlyBudget === null || monthlyBudget <= 0) {
     return (
-      <Card padding="xl">
+      <Card padding="lg" p={{ base: "md", sm: "lg" }}>
         <Text c="dimmed" fw={500}>
           Spent in {month.format("MMMM")}
         </Text>
-        <Text className="amount" fz={{ base: 44, sm: 56 }} fw={700} mt={4}>
+        <Text className="amount" fz={{ base: 40, sm: 52 }} fw={700} mt={4}>
           {formatMoney(spent)}
         </Text>
         <Text mt="sm" c="dimmed">
@@ -75,7 +75,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
             : "You stayed within your budget.";
 
   return (
-    <Card padding="xl" aria-label="Budget">
+    <Card padding="lg" p={{ base: "md", sm: "lg" }} aria-label="Budget">
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="xs">
         <Stack gap={4}>
           <Text c="dimmed" fw={500}>
@@ -83,7 +83,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
           </Text>
           <Text
             className="amount"
-            fz={{ base: 44, sm: 60 }}
+            fz={{ base: 40, sm: 52 }}
             fw={700}
             c={left < 0 ? "red" : undefined}
             data-testid="left-to-spend"
@@ -97,7 +97,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
       </Group>
 
       {/* the bar: used so far, with today's even-spend marker */}
-      <Box pos="relative" mt="lg" mb={isCurrent ? 26 : 4}>
+      <Box pos="relative" mt="md" mb={isCurrent ? 26 : 4}>
         <Box
           h={14}
           style={{ borderRadius: 999, background: "var(--mantine-color-default-border)", overflow: "hidden" }}

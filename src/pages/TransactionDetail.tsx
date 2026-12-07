@@ -69,7 +69,7 @@ const SidePanel = ({ transaction }: { transaction: Transaction }) => {
   return (
     <Stack gap="lg">
       {/* only beside the form on wide screens; narrower screens already show it in the form */}
-      <Card padding="lg" shadow="xs" visibleFrom="lg">
+      <Card padding="md" shadow="xs" visibleFrom="lg">
         <Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.4} mb={6}>
           Summary
         </Text>
@@ -105,7 +105,7 @@ const SidePanel = ({ transaction }: { transaction: Transaction }) => {
         )}
       </Card>
 
-      <Card padding="lg" shadow="xs">
+      <Card padding="md" shadow="xs">
         <Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.4} mb={6}>
           “{transaction.name}” in the past year
         </Text>
@@ -345,8 +345,11 @@ const TransactionDetail = () => {
     );
   }
 
+  // viewing: plain text (still selectable); editing: normal inputs
+  const view = editing ? "default" : "unstyled";
+
   return (
-    <Stack p={{ base: "md", md: "xl" }} maw={1240}>
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" maw={1400}>
       <Group justify="space-between" gap="sm">
         <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
           <Button
@@ -358,11 +361,11 @@ const TransactionDetail = () => {
           >
             Back
           </Button>
-          <Title order={3} style={{ minWidth: 0 }}>
-            Transaction details
+          <Title order={3} style={{ minWidth: 0 }} lineClamp={1}>
+            {isMobile ? "Details" : "Transaction details"}
           </Title>
           {original.recurring && (
-            <Badge variant="light" leftSection={<IconRepeat size={12} />}>
+            <Badge variant="light" leftSection={<IconRepeat size={12} />} style={{ flexShrink: 0 }}>
               Recurring
             </Badge>
           )}
@@ -397,12 +400,10 @@ const TransactionDetail = () => {
         )}
       </Group>
 
-      <Divider />
-
       {/* wide screens: the form on the left, a summary and related transactions on the right */}
-      <Grid gutter="lg">
+      <Grid gutter="md">
         <Grid.Col span={{ base: 12, lg: 8 }}>
-          <Card padding="lg" shadow="xs">
+          <Card padding="md" shadow="xs">
             <form onSubmit={save} noValidate>
               <Stack>
                 <SegmentedControl
@@ -416,35 +417,42 @@ const TransactionDetail = () => {
                   ]}
                   w="fit-content"
                 />
-                <TextInput
-                  required
-                  readOnly={!editing}
-                  label="Name"
-                  value={name}
-                  error={errors.transaction_name}
-                  onChange={(e) => setName(e.currentTarget.value)}
-                />
-                {hideAmounts && !editing ? (
-                  // concealed until editing (the eye button in the header shows it)
-                  <TextInput readOnly label="Amount" value={formatMoney(Number(amount) || 0)} />
-                ) : (
-                  <NumberInput
-                    required
+                <SimpleGrid cols={2} spacing="md">
+                  <TextInput
+                    required={editing}
                     readOnly={!editing}
-                    label="Amount"
-                    prefix={currencySymbol}
-                    thousandSeparator=","
-                    decimalScale={2}
-                    fixedDecimalScale
-                    allowNegative={false}
-                    value={amount}
-                    error={errors.transaction_amount}
-                    onChange={setAmount}
+                    variant={view}
+                    label="Name"
+                    value={name}
+                    error={errors.transaction_name}
+                    onChange={(e) => setName(e.currentTarget.value)}
                   />
-                )}
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                  {hideAmounts && !editing ? (
+                    // concealed until editing (the eye button in the header shows it)
+                    <TextInput readOnly variant="unstyled" label="Amount" value={formatMoney(Number(amount) || 0)} />
+                  ) : (
+                    <NumberInput
+                      required={editing}
+                      readOnly={!editing}
+                      variant={view}
+                      hideControls={!editing || isMobile}
+                      label="Amount"
+                      prefix={currencySymbol}
+                      thousandSeparator=","
+                      decimalScale={2}
+                      fixedDecimalScale
+                      allowNegative={false}
+                      value={amount}
+                      error={errors.transaction_amount}
+                      onChange={setAmount}
+                    />
+                  )}
+                </SimpleGrid>
+                <SimpleGrid cols={2} spacing="md">
                   <Select
                     readOnly={!editing}
+                    variant={view}
+                    rightSection={editing ? undefined : <span />}
                     label="Category"
                     value={category}
                     onChange={(value) => setCategory(value || "other")}
@@ -454,6 +462,7 @@ const TransactionDetail = () => {
                   />
                   <DateTimePicker
                     readOnly={!editing}
+                    variant={view}
                     label="Date"
                     value={date}
                     onChange={setDate}
@@ -464,9 +473,11 @@ const TransactionDetail = () => {
                 </SimpleGrid>
                 <Textarea
                   readOnly={!editing}
+                  variant={view}
                   label="Note"
+                  placeholder={editing ? undefined : "No note"}
                   autosize
-                  minRows={3}
+                  minRows={editing ? 3 : 1}
                   value={note}
                   error={errors["transaction_details.transaction_note"]}
                   onChange={(e) => setNote(e.currentTarget.value)}

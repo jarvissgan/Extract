@@ -16,6 +16,7 @@ import {
   Stack,
   Switch,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -25,7 +26,19 @@ import {
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useAuth0 } from "@auth0/auth0-react";
-import { IconCheck, IconDownload, IconPlus, IconTrash } from "@tabler/icons-react";
+import { useSearchParams } from "react-router";
+import {
+  IconCheck,
+  IconDatabase,
+  IconDownload,
+  IconPalette,
+  IconPlus,
+  IconRepeat,
+  IconTags,
+  IconTarget,
+  IconTrash,
+  IconUser,
+} from "@tabler/icons-react";
 import { APPEARANCES, useAppearance, type Appearance } from "../theme/Appearance";
 import dayjs from "dayjs";
 import api from "../lib/api";
@@ -41,7 +54,6 @@ import {
   BUILTIN_CATEGORIES,
   CATEGORY_COLORS,
   CURRENCIES,
-  describeError,
   fieldErrors,
   MAX_RULES,
   recurringSchema,
@@ -49,7 +61,7 @@ import {
 } from "../../shared/schemas.js";
 
 const Section = ({ title, description, children }: { title: string; description: string; children: React.ReactNode }) => (
-  <Paper withBorder shadow="xs" p="lg">
+  <Paper withBorder shadow="xs" p={{ base: "md", sm: "lg" }}>
     <Title order={4}>{title}</Title>
     <Text size="sm" c="dimmed" mb="md">
       {description}
@@ -73,7 +85,7 @@ const useSaveAccount = () => {
       };
       const parsed = userSchema.safeParse(body);
       if (!parsed.success) {
-        notifications.show({ title: "Couldn't save", message: describeError(parsed.error), color: "red" });
+        notifications.show({ title: "Couldn't save", message: parsed.error.issues[0]?.message ?? "Check the values and try again.", color: "red" });
         return false;
       }
       try {
@@ -167,7 +179,9 @@ const CategoriesSection = () => {
   const { preferences } = useCurrentUser();
   const save = useSaveAccount();
   const custom = preferences.categories ?? [];
+  const { categories } = useCurrentUser();
   const [label, setLabel] = useState("");
+  const [labelError, setLabelError] = useState<string | null>(null);
   const [color, setColor] = useState(CATEGORY_COLORS[custom.length % CATEGORY_COLORS.length]);
 
   const swatch = (c: string) => {
@@ -179,6 +193,12 @@ const CategoriesSection = () => {
     e.preventDefault();
     const value = slug(label);
     if (!value) return;
+    // built-in and existing names (e.g. "Travel" or "travel ") would be dropped or rejected
+    const existing = categories.find((c) => c.value === value || c.label.toLowerCase() === label.trim().toLowerCase());
+    if (existing) {
+      setLabelError(`You already have a “${existing.label}” category.`);
+      return;
+    }
     if (await save({ preferences: { categories: [...custom, { value, label: label.trim(), color }] } })) {
       setLabel("");
       setColor(CATEGORY_COLORS[(custom.length + 1) % CATEGORY_COLORS.length]);
@@ -224,7 +244,17 @@ const CategoriesSection = () => {
       </Group>
       <form onSubmit={add}>
         <Group align="flex-end" gap="sm">
-          <TextInput label="New category" placeholder="e.g. Travel" value={label} onChange={(e) => setLabel(e.currentTarget.value)} w={{ base: "100%", xs: 200 }} />
+          <TextInput
+            label="New category"
+            placeholder="e.g. Kids"
+            value={label}
+            onChange={(e) => {
+              setLabel(e.currentTarget.value);
+              setLabelError(null);
+            }}
+            error={labelError}
+            w={{ base: "100%", xs: 200 }}
+          />
           <Select
             label="Color"
             data={CATEGORY_COLORS.map((c) => ({ value: c, label: c.split(".")[0] }))}
@@ -799,25 +829,50 @@ const LoginSection = () => {
   );
 };
 
-const Settings = () => (
-  <Stack p={{ base: "md", md: "xl" }} gap="lg" maw={920}>
-    <div>
+const TABS = [
+  { value: "account", label: "Account", Icon: IconUser, content: () => (<><AccountSection /><LoginSection /><PrivacySection /></>) },
+  { value: "appearance", label: "Appearance", Icon: IconPalette, content: () => <AppearanceSection /> },
+  { value: "budgets", label: "Budgets", Icon: IconTarget, content: () => <BudgetsSection /> },
+  { value: "categories", label: "Categories", Icon: IconTags, content: () => (<><CategoriesSection /><RulesSection /></>) },
+  { value: "recurring", label: "Recurring", Icon: IconRepeat, content: () => <RecurringSection /> },
+  { value: "data", label: "Data & about", Icon: IconDatabase, content: () => (<><DataSection /><AboutSection /></>) },
+] as const;
+
+// Settings in categories: a list on the left on wider screens, scrollable tabs on phones.
+// The open category is in the URL (?tab=recurring) so links and refreshes keep it.
+const Settings = () => {
+  const isMobile = useIsMobile();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.value === params.get("tab"))?.value ?? "account";
+
+  return (
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" maw={1100}>
       <Title order={2}>Settings</Title>
-      <Text c="dimmed" size="sm">
-        Your account, look and feel, budgets and automation.
-      </Text>
-    </div>
-    <AccountSection />
-    <LoginSection />
-    <PrivacySection />
-    <AppearanceSection />
-    <BudgetsSection />
-    <CategoriesSection />
-    <RulesSection />
-    <RecurringSection />
-    <DataSection />
-    <AboutSection />
-  </Stack>
-);
+      <Tabs
+        value={tab}
+        onChange={(v) => v && setParams({ tab: v }, { replace: true })}
+        orientation={isMobile ? "horizontal" : "vertical"}
+        variant="pills"
+        keepMounted={false}
+        classNames={{ list: "settings-tabs" }}
+      >
+        <Tabs.List mb={isMobile ? "md" : 0} mr={isMobile ? 0 : "lg"}>
+          {TABS.map(({ value, label, Icon }) => (
+            <Tabs.Tab key={value} value={value} leftSection={<Icon size={16} />}>
+              {label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        {TABS.map(({ value, content: Content }) => (
+          <Tabs.Panel key={value} value={value} style={{ minWidth: 0 }}>
+            <Stack gap="md">
+              <Content />
+            </Stack>
+          </Tabs.Panel>
+        ))}
+      </Tabs>
+    </Stack>
+  );
+};
 
 export default Settings;

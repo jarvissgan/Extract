@@ -50,6 +50,9 @@ const AddTransactionModal = ({ opened, onClose, prefill }: Props) => {
   const [date, setDate] = useState<string>(today());
   const [repeat, setRepeat] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // name suggestions open while typing, not on focus: otherwise the first Escape only
+  // closes the (often empty) suggestion list instead of the dialog
+  const [namesOpen, setNamesOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
@@ -189,7 +192,14 @@ const AddTransactionModal = ({ opened, onClose, prefill }: Props) => {
             limit={6}
             value={name}
             error={errors.transaction_name}
-            onChange={onNameChange}
+            onChange={(value) => {
+              onNameChange(value);
+              setNamesOpen(true);
+            }}
+            dropdownOpened={namesOpen}
+            onDropdownClose={() => setNamesOpen(false)}
+            onOptionSubmit={() => setNamesOpen(false)}
+            onBlur={() => setNamesOpen(false)}
           />
           <NumberInput
             label="Amount"

@@ -150,7 +150,7 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
   );
 
   return withCard ? (
-    <Card padding="lg">
+    <Card padding="md">
       {title}
       {blurb}
       {list}

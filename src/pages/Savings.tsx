@@ -382,7 +382,7 @@ const GoalCard = ({
   const paceText = !reached ? pace(goal, formatMoney) : null;
 
   return (
-    <Card padding="lg" aria-label={`Savings goal ${goal.name}`}>
+    <Card padding="md" aria-label={`Savings goal ${goal.name}`}>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
           <ThemeIcon variant="light" color={goal.color} size={44} radius="md">
@@ -538,7 +538,7 @@ const Savings = () => {
   };
 
   return (
-    <Stack p={{ base: "md", md: "xl" }} gap="lg">
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md">
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={2}>Savings</Title>
@@ -577,7 +577,7 @@ const Savings = () => {
         </Card>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <StatCard label="Total saved" icon={<IconPigMoney size={20} />}>
               <Title order={2} className="tabular">
                 {formatMoney(totalSaved)}
@@ -604,7 +604,7 @@ const Savings = () => {
             </StatCard>
           </SimpleGrid>
 
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
             {goals.map((g) => (
               <GoalCard
                 key={g.goal_uuid}

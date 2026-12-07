@@ -51,6 +51,7 @@ test("a new user can sign up, add a repeating transaction and see it in their cu
   await expect(page.getByText("of your SGD 800.00 budget").or(page.getByText("of your S$800.00 budget"))).toBeVisible();
 
   await page.getByText("Settings", { exact: true }).click();
+  await page.getByRole("tab", { name: "Recurring" }).click();
   const recurring = page.getByRole("row", { name: /Gym membership/ });
   await expect(recurring).toBeVisible();
   await expect(recurring.getByRole("switch")).toBeChecked();
@@ -62,9 +63,18 @@ test("custom categories can be added and used", async ({ page }) => {
   await expect(page).toHaveURL(/\/home\/\w+/);
 
   await page.getByText("Settings", { exact: true }).click();
+  await page.getByRole("tab", { name: "Categories" }).click();
   await page.getByLabel("New category").fill("Pets");
   await page.getByRole("button", { name: "Add", exact: true }).first().click();
   await expect(page.locator(".mantine-Badge-label", { hasText: "Pets" })).toBeVisible();
+
+  // a name that already exists (custom or built-in) is explained next to the field
+  for (const taken of ["pets", "Travel"]) {
+    await page.getByLabel("New category").fill(taken);
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await expect(page.getByText(/You already have a “(Pets|Travel)” category/)).toBeVisible();
+  }
+  await page.getByLabel("New category").fill("");
 
   await page.getByRole("button", { name: "Add transaction" }).click();
   const dialog = page.getByRole("dialog", { name: "Add transaction" });
@@ -213,6 +223,7 @@ test("income shows on the dashboard, with net and budget alerts, and in reports"
 test("rules categorize new transactions and bulk actions update many at once", async ({ page }) => {
   await signUp(page, "rules");
   await page.getByText("Settings", { exact: true }).click();
+  await page.getByRole("tab", { name: "Categories" }).click();
   const ruleForm = page.locator("form", { has: page.getByLabel("Name contains") });
   await ruleForm.getByLabel("Name contains").fill("grab");
   await ruleForm.getByRole("textbox", { name: "Category" }).click();
@@ -446,6 +457,7 @@ test("the version is shown in Settings and at the bottom of the sidebar", async 
   await expect(page).toHaveURL(/\/home\/\w+/);
   await expect(page.getByTestId("sidebar-version")).toHaveText("Version dev");
   await page.getByText("Settings", { exact: true }).first().click();
+  await page.getByRole("tab", { name: "Data & about" }).click();
   await expect(page.getByTestId("app-version")).toHaveText("dev");
   await expect(page.getByTestId("app-built-at")).toHaveText("Running from source");
 });

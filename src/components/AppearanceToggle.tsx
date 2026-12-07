@@ -20,7 +20,7 @@ const AppearanceToggle = () => {
         return {
           value,
           label: (
-            <Tooltip label={LABELS[value]} withArrow>
+            <Tooltip label={LABELS[value]} withArrow events={{ hover: true, focus: false, touch: false }}>
               <Center aria-label={LABELS[value]}>
                 <Icon size={15} stroke={1.8} />
               </Center>

@@ -32,7 +32,9 @@ test("no page scrolls sideways on a phone, in any appearance", async ({ page }) 
   await expect(page).toHaveURL(/\/home\//);
 
   for (const appearance of ["Dark", "Light", "A mode"]) {
-    await page.locator(`[aria-label="${appearance}"]`).first().click();
+    // phones choose the appearance from the account menu
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: appearance }).click();
     for (const tab of ["Home", "Transactions", "Reports", "Savings"]) {
       await nav(page).getByRole("link", { name: tab }).click();
       await page.waitForLoadState("networkidle");
@@ -62,7 +64,7 @@ test("no page scrolls sideways on a phone, in any appearance", async ({ page }) 
 
   await nav(page).getByRole("link", { name: "Transactions" }).click();
   await page.locator('[data-testid="transaction-item"]').first().click();
-  await expect(page.getByRole("heading", { name: "Transaction details" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Details" })).toBeVisible(); // shortened on phones
   expect(await horizontalOverflow(page), "Transaction details").toBeLessThanOrEqual(0);
   expect(await clippedButtonText(page), "button text cut off on Transaction details").toEqual([]);
 });
@@ -92,6 +94,17 @@ test("bottom navigation, full-screen add, and a list instead of a table", async 
   await dialog.getByRole("textbox", { name: "Name" }).fill("Kaya toast");
   await dialog.getByLabel("Amount").fill("3.5");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // the "Added" message sits above the tab bar, so + still works straight away
+  const toast = page.getByText(/Added Kaya toast/);
+  await expect(toast).toBeVisible();
+  const toastBox = await toast.boundingBox();
+  const navBox = await nav(page).boundingBox();
+  expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(navBox!.y);
+  await nav(page).getByRole("button", { name: "Add transaction" }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
   await nav(page).getByRole("link", { name: "Transactions" }).click();

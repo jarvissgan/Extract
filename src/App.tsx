@@ -2,17 +2,29 @@ import { BrowserRouter } from "react-router";
 import { ModalsProvider } from "@mantine/modals";
 import { Notifications } from "@mantine/notifications";
 import AuthProvider from "./auth/AuthProvider";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { UserProvider } from "./context/UserContext";
 import AppRoutes from "./AppRoutes";
 import { TransactionEntryProvider } from "./context/TransactionEntry";
 import { AppearanceProvider } from "./theme/Appearance";
+
+// Phones: messages sit just above the tab bar, so they never cover it, the + button or the header.
+const AppNotifications = () => {
+  const isMobile = useIsMobile();
+  return (
+    <Notifications
+      position={isMobile ? "bottom-center" : "bottom-right"}
+      limit={3}
+    />
+  );
+};
 
 const App = () => (
   <BrowserRouter>
     <AuthProvider>
       <AppearanceProvider>
         <ModalsProvider>
-          <Notifications />
+          <AppNotifications />
           <UserProvider>
             <TransactionEntryProvider>
               <AppRoutes />

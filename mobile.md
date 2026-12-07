@@ -26,6 +26,11 @@ Most use is on phones. Treat 390px wide as the main layout and widen from there.
 - **Navigation:** phones use the bottom tab bar (`MobileNav`) and the header account menu
   (`AccountMenu`); the sidebar is desktop only. New top-level pages need a place in both.
 - **Keyboard shortcuts are a desktop bonus,** never the only way to do something.
+- **Messages (toasts) sit above the tab bar** on phones, never over it, the + button or the header.
+- **Header on phones:** the eye button and the account menu; Light / Dark / A mode live in the
+  account menu so each choice is a full-size tap target.
+- **Don't waste space:** `md` card padding, `md` gaps between sections, and use the width on wide
+  screens (side columns, Settings categories) instead of one long narrow column.
 
 ## Other conventions
 

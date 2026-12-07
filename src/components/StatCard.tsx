@@ -11,7 +11,7 @@ interface Props {
 
 // A quiet labelled panel: a small sentence-case label, then the content.
 const StatCard = ({ label, children }: Props) => (
-  <Card padding="lg" h="100%">
+  <Card padding="md" h="100%">
     <Text size="sm" c="dimmed" fw={500} mb={6}>
       {label}
     </Text>

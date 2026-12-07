@@ -6,7 +6,8 @@ import { expensesOf, sumAmounts } from "../lib/transactions";
 // Where the month's money went, largest first. A category with a budget shows its bar
 // against that budget (amber near it, red over it); the rest are compared with the
 // biggest category.
-const CategoryBreakdown = ({ transactions }: { transactions: Transaction[] }) => {
+// compact: one column, for a narrow side panel
+const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Transaction[]; compact?: boolean }) => {
   const { categories, categoryBudgets, formatMoney } = useCurrentUser();
   const expenses = expensesOf(transactions);
   const rows = categories
@@ -20,14 +21,14 @@ const CategoryBreakdown = ({ transactions }: { transactions: Transaction[] }) =>
   const biggest = Math.max(...rows.map((r) => r.spent), 1);
 
   return (
-    <Card padding="lg">
-      <Text fw={600} mb="md">
+    <Card padding="md">
+      <Text fw={600} mb="sm">
         Where it went
       </Text>
       {rows.length === 0 ? (
         <Text c="dimmed">Nothing spent yet this month. Add a transaction and it shows up here by category.</Text>
       ) : (
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="xl" verticalSpacing="md">
+        <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="xl" verticalSpacing="sm">
           {rows.map((r) => {
             const percent = r.budget ? (r.spent / r.budget) * 100 : (r.spent / biggest) * 100;
             const barColor = !r.budget
@@ -38,12 +39,12 @@ const CategoryBreakdown = ({ transactions }: { transactions: Transaction[] }) =>
                   ? "var(--mantine-color-yellow-filled)"
                   : "var(--mantine-primary-color-filled)";
             return (
-              <Stack key={r.key} gap={6} data-testid="category-row">
+              <Stack key={r.key} gap={4} data-testid="category-row">
                 <Group justify="space-between" gap="xs" wrap="nowrap">
-                  <Text fw={500} truncate>
+                  <Text size="sm" fw={500} truncate>
                     {r.label}
                   </Text>
-                  <Text className="tabular" c={r.budget && percent >= 100 ? "red" : undefined} style={{ flexShrink: 0 }}>
+                  <Text size="sm" className="tabular" c={r.budget && percent >= 100 ? "red" : undefined} style={{ flexShrink: 0 }}>
                     {formatMoney(r.spent)}
                     {r.budget && (
                       <Text span c="dimmed">
@@ -54,7 +55,7 @@ const CategoryBreakdown = ({ transactions }: { transactions: Transaction[] }) =>
                   </Text>
                 </Group>
                 <Box
-                  h={8}
+                  h={6}
                   style={{ borderRadius: 999, background: "var(--mantine-color-default-border)", overflow: "hidden" }}
                   role="progressbar"
                   aria-label={r.budget ? `${r.label} budget used` : `${r.label} share of spending`}

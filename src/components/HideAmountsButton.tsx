@@ -9,7 +9,7 @@ const HideAmountsButton = () => {
   if (status !== "ready") return null;
   const label = hideAmounts ? "Show amounts" : "Hide amounts";
   return (
-    <Tooltip label={label} withArrow>
+    <Tooltip label={label} withArrow events={{ hover: true, focus: true, touch: false }}>
       <ActionIcon
         variant="default"
         radius="xl"

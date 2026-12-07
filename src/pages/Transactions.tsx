@@ -138,7 +138,7 @@ const Transactions = () => {
     downloadFile(`transactions-${month.format("YYYY-MM")}.csv`, transactionsToCsv(filtered, categories));
 
   return (
-    <Stack p={{ base: "md", md: "xl" }} gap="lg">
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md">
       <MonthHeader title="Transactions" month={month} onMonthChange={setMonth} />
       <QuickAddBar />
 
@@ -150,7 +150,7 @@ const Transactions = () => {
         <Text c="red">Unable to load transactions. Please try again later.</Text>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <StatCard
               label={`${searchOrCategory ? `Filtered ${measure}` : showIncome ? "Income" : "Spending"} for ${monthName}`}
               icon={<IconReceipt2 size={20} />}
@@ -178,7 +178,7 @@ const Transactions = () => {
                 color={showIncome ? "teal" : "gray"}
               >
                 <BarChart
-                  h={120}
+                  h={90}
                   data={daily}
                   dataKey="day"
                   series={[{ name: seriesName, color: showIncome ? "teal.6" : "gray.6" }]}
@@ -227,20 +227,21 @@ const Transactions = () => {
               />
               <TextInput
                 aria-label="Search transactions"
-                placeholder="Search name or note"
+                placeholder={isMobile ? "Search" : "Search name or note"}
                 leftSection={<IconSearch size={16} />}
                 value={search}
                 onChange={(e) => setSearch(e.currentTarget.value)}
-                w={{ base: "100%", xs: 220 }}
+                // phones: search and category share a row
+                w={{ base: "calc(50% - 6px)", xs: 220 }}
               />
               <MultiSelect
                 aria-label="Filter by category"
-                placeholder={selectedCategories.length ? undefined : "All categories"}
+                placeholder={selectedCategories.length ? undefined : isMobile ? "Categories" : "All categories"}
                 data={categories.map(({ value, label }) => ({ value, label }))}
                 value={selectedCategories}
                 onChange={setSelectedCategories}
                 clearable
-                w={{ base: "100%", xs: 260 }}
+                w={{ base: "calc(50% - 6px)", xs: 260 }}
               />
             </Group>
             <Group gap="xs" grow={isMobile} w={{ base: "100%", md: "auto" }} wrap="nowrap">

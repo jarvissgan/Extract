@@ -77,7 +77,7 @@ const Reports = () => {
   const savingsRate = income > 0 ? (net / income) * 100 : null;
 
   return (
-    <Stack p={{ base: "md", md: "xl" }} gap="lg">
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md">
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={2}>Reports</Title>
@@ -106,7 +106,7 @@ const Reports = () => {
         <Text c="red">Unable to load transactions. Please try again later.</Text>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <StatCard label={`Spent in ${count} months`} icon={<IconReceipt2 size={20} />}>
               <Title order={2}>{formatMoney(spent)}</Title>
               <Text size="sm" c="dimmed">

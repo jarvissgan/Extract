@@ -55,7 +55,8 @@ const AppRoutes = () => {
           </Group>
           <Group gap="xs" wrap="nowrap">
             <HideAmountsButton />
-            <AppearanceToggle />
+            {/* phones keep it in the account menu, where each choice is a full-size tap target */}
+            {!showTabs && <AppearanceToggle />}
             <Box hiddenFrom="sm">
               <AccountMenu />
             </Box>
