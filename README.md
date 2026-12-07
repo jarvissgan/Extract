@@ -8,6 +8,7 @@ Personal expense tracker built with React + Vite, Mantine UI, Auth0, Express and
 - Reports: 3/6/12-month income vs spending, spending by category over time, savings rate
 - Categorization rules ("name contains grab → Transport"), offered automatically when you correct a category
 - Custom categories, monthly recurring bills and salary, per-user currency
+- Spots transactions that repeat every month (same name, similar amount and day, 3+ months in a row) and offers to make them recurring, on Home and in Settings
 - Savings goals with targets, deadlines, progress rings, history, and confetti when you reach one
 - Light, Dark and "A mode" (butter yellow and pink, with classic Pooh and his hunny pot) appearances, switchable from the header or Settings
 - Fast entry: a quick-add bar ("coffee 4.50", "+3200 salary", "lunch 12 yesterday #food"), suggestions from your history,

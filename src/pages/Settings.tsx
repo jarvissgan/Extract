@@ -35,6 +35,7 @@ import { downloadFile } from "../lib/csv";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useCurrentUser } from "../context/UserContext";
 import { getRemember, setRemember } from "../auth/remember";
+import RecurringSuggestions from "../components/RecurringSuggestions";
 import { APP_BUILT_AT, APP_VERSION, formatBuiltAt, shortVersion } from "../lib/version";
 import {
   BUILTIN_CATEGORIES,
@@ -321,6 +322,7 @@ const RecurringSection = () => {
       title="Recurring transactions"
       description="Bills, subscriptions and salary added automatically every month on the chosen day (the last day of shorter months). Paused rules skip months while paused."
     >
+      <RecurringSuggestions withCard={false} onAdded={() => load().catch(() => {})} />
       {rules.length > 0 && isMobile && (
         <Stack gap={0} mb="md">
           {rules.map((r, i) => {

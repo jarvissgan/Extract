@@ -6,6 +6,7 @@ import BudgetPace from "../components/BudgetPace";
 import CategoryBreakdown from "../components/CategoryBreakdown";
 import MonthHeader from "../components/MonthHeader";
 import QuickAddBar from "../components/QuickAddBar";
+import RecurringSuggestions from "../components/RecurringSuggestions";
 import TransactionTable from "../components/TransactionTable";
 import { useCurrentUser } from "../context/UserContext";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
@@ -89,6 +90,8 @@ const Home = () => {
               <Figure label="Net" value={`${net < 0 ? "" : "+"}${formatMoney(net)}`} color={net < 0 ? "red" : undefined} />
             </SimpleGrid>
           </Card>
+
+          {isCurrentMonth && <RecurringSuggestions />}
 
           <CategoryBreakdown transactions={transactions} />
 
