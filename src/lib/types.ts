@@ -107,6 +107,27 @@ export interface SavingsGoal {
   entry_count: number;
 }
 
+// values for a new goal, e.g. from a suggestion
+export interface GoalPrefill {
+  name: string;
+  target_amount: number;
+  target_date?: string | null;
+  emoji: string;
+  color: string;
+}
+
+export interface PlannedPurchase {
+  plan_uuid: string;
+  name: string;
+  amount: number;
+  plan_month: string;
+  goal_uuid: string | null;
+  from_savings: number;
+  category: string;
+  note: string | null;
+  created_timestamp: string;
+}
+
 export interface SavingsEntry {
   entry_uuid: string;
   amount: number;

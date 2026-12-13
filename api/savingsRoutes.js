@@ -91,6 +91,11 @@ savingsRouter.delete(
     const { user_id } = req.currentUser;
     // entries explicitly too, in case the tables have no foreign keys (non-InnoDB)
     await query("DELETE FROM savings_entry WHERE goal_uuid = ? AND user_id = ?", [req.params.uuid, user_id]);
+    // plans paid partly from this goal now come entirely from income
+    await query("UPDATE planned_purchase SET goal_uuid = NULL, from_savings = 0 WHERE goal_uuid = ? AND user_id = ?", [
+      req.params.uuid,
+      user_id,
+    ]);
     const result = await query("DELETE FROM savings_goal WHERE goal_uuid = ? AND user_id = ?", [req.params.uuid, user_id]);
     if (!result.affectedRows) return res.status(404).json({ message: "Savings goal not found." });
     res.json({ goal_uuid: req.params.uuid });

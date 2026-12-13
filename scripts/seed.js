@@ -169,6 +169,7 @@ try {
 
     await db.query("DELETE FROM `transaction` WHERE user_id = ?", [userId]);
     await db.query("DELETE FROM recurring_transaction WHERE user_id = ?", [userId]);
+    await db.query("DELETE FROM planned_purchase WHERE user_id = ?", [userId]);
     await db.query("DELETE FROM savings_entry WHERE user_id = ?", [userId]);
     await db.query("DELETE FROM savings_goal WHERE user_id = ?", [userId]);
 

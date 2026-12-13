@@ -18,6 +18,7 @@ import {
   Stack,
   Text,
   TextInput,
+  Tabs,
   ThemeIcon,
   Title,
   useMantineTheme,
@@ -26,22 +27,29 @@ import { DatePickerInput } from "@mantine/dates";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
+  IconBulb,
+  IconCalendarDollar,
   IconCheck,
   IconDots,
   IconHistory,
   IconPencil,
   IconPigMoney,
   IconPlus,
+  IconTarget,
   IconTrash,
   IconTrophy,
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
+import { useSearchParams } from "react-router";
 import api from "../lib/api";
 import { celebrate } from "../lib/celebrate";
 import { formatDate } from "../lib/transactions";
-import type { SavingsEntry, SavingsGoal } from "../lib/types";
+import type { GoalPrefill, SavingsEntry, SavingsGoal } from "../lib/types";
 import Figures, { Figure } from "../components/Figures";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useSavingsAdvice } from "../hooks/useSavingsAdvice";
+import Planner from "../components/savings/Planner";
+import Ideas from "../components/savings/Ideas";
 import { HoneyPot, PoohBear } from "../components/Pooh";
 import { useCurrentUser } from "../context/UserContext";
 import { confettiColors, ctaProps, useAppearance } from "../theme/Appearance";
@@ -65,11 +73,14 @@ const GoalModal = ({
   opened,
   onClose,
   goal,
+  prefill = null,
   onSaved,
 }: {
   opened: boolean;
   onClose: () => void;
   goal: SavingsGoal | null;
+  // a suggested goal's values, for a new goal
+  prefill?: GoalPrefill | null;
   onSaved: () => void;
 }) => {
   const theme = useMantineTheme();
@@ -85,13 +96,14 @@ const GoalModal = ({
 
   useEffect(() => {
     if (!opened) return;
-    setName(goal?.name ?? "");
-    setTarget(goal ? Number(goal.target_amount) : "");
-    setDate(goal?.target_date ?? null);
-    setEmoji(goal?.emoji ?? "🎯");
-    setColor(goal?.color ?? "pink");
+    const from = goal ?? prefill;
+    setName(from?.name ?? "");
+    setTarget(from ? Number(from.target_amount) : "");
+    setDate(goal?.target_date ?? prefill?.target_date ?? null);
+    setEmoji(from?.emoji ?? "🎯");
+    setColor(from?.color ?? "pink");
     setErrors({});
-  }, [opened, goal]);
+  }, [opened, goal, prefill]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -202,45 +214,64 @@ const GoalModal = ({
 };
 
 // ---------- add / take out money ----------
+const todayIso = () => dayjs().format("YYYY-MM-DD");
+
+// Adds or takes out money, or (with `entry`) corrects an earlier entry.
 const EntryModal = ({
   goal,
   kind,
+  entry = null,
   onClose,
   onDone,
 }: {
   goal: SavingsGoal | null;
   kind: "deposit" | "withdraw";
+  entry?: SavingsEntry | null;
   onClose: () => void;
   onDone: (updated: SavingsGoal, reached: boolean) => void;
 }) => {
   const { currencySymbol, formatMoney } = useCurrentUser();
+  const isMobile = useIsMobile();
   const [mode, setMode] = useState(kind);
   const [amount, setAmount] = useState<number | string>("");
   const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
+  const originalDay = entry ? dayjs(entry.created_timestamp).format("YYYY-MM-DD") : null;
 
   useEffect(() => {
-    setMode(kind);
-    setAmount("");
-    setNote("");
+    setMode(entry ? (Number(entry.amount) < 0 ? "withdraw" : "deposit") : kind);
+    setAmount(entry ? Math.abs(Number(entry.amount)) : "");
+    setNote(entry?.note ?? "");
+    setDate(entry ? dayjs(entry.created_timestamp).format("YYYY-MM-DD") : todayIso());
     setError(undefined);
-  }, [goal, kind]);
+  }, [goal, kind, entry]);
 
   if (!goal) return null;
-  const left = Math.max(0, Number(goal.target_amount) - Number(goal.saved));
+  // what's saved without the entry being corrected
+  const savedWithout = Number(goal.saved) - (entry ? Number(entry.amount) : 0);
+  const left = Math.max(0, Number(goal.target_amount) - savedWithout);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = savingsEntrySchema.safeParse({ kind: mode, amount, note });
+    // a changed day keeps the current time of day, so entries on one day stay in order
+    const now = dayjs();
+    const entry_date =
+      date === (originalDay ?? todayIso())
+        ? undefined
+        : dayjs(date).hour(now.hour()).minute(now.minute()).second(now.second()).toISOString();
+    const parsed = savingsEntrySchema.safeParse({ kind: mode, amount, note, entry_date });
     if (!parsed.success) {
       setError(fieldErrors(parsed.error).amount);
       return;
     }
     setSaving(true);
     try {
-      const res = await api.post<{ goal: SavingsGoal; reached: boolean }>(`/savings/${goal.goal_uuid}/entries`, parsed.data);
-      onDone(res.data.goal, res.data.reached);
+      const res = entry
+        ? await api.put<{ goal: SavingsGoal }>(`/savings/${goal.goal_uuid}/entries/${entry.entry_uuid}`, parsed.data)
+        : await api.post<{ goal: SavingsGoal; reached: boolean }>(`/savings/${goal.goal_uuid}/entries`, parsed.data);
+      onDone(res.data.goal, "reached" in res.data ? !!res.data.reached : false);
       onClose();
     } catch (err) {
       const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -251,7 +282,14 @@ const EntryModal = ({
   };
 
   return (
-    <Modal opened={!!goal} onClose={onClose} title={`${goal.emoji ?? ""} ${goal.name}`.trim()} centered size="sm">
+    <Modal
+      opened={!!goal}
+      onClose={onClose}
+      title={`${entry ? "Edit entry · " : ""}${goal.emoji ?? ""} ${goal.name}`.trim()}
+      centered
+      size="sm"
+      fullScreen={isMobile}
+    >
       <form onSubmit={submit} noValidate>
         <Stack>
           <SegmentedControl
@@ -277,7 +315,7 @@ const EntryModal = ({
                 ? left > 0
                   ? `${formatMoney(left)} to go`
                   : "Goal already reached"
-                : `${formatMoney(Number(goal.saved))} saved so far`
+                : `${formatMoney(savedWithout)} saved${entry ? " without this entry" : " so far"}`
             }
             data-autofocus
           />
@@ -286,13 +324,21 @@ const EntryModal = ({
               Fill the rest ({formatMoney(left)})
             </Button>
           )}
+          <DatePickerInput
+            label="Date"
+            value={date}
+            onChange={(value) => setDate(value || todayIso())}
+            maxDate={todayIso()}
+            valueFormat="D MMM YYYY"
+            dropdownType={isMobile ? "modal" : "popover"}
+          />
           <TextInput label="Note" placeholder="Optional" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={saving} color={mode === "withdraw" ? "orange" : undefined}>
-              {mode === "deposit" ? "Add" : "Take out"}
+              {entry ? "Save changes" : mode === "deposit" ? "Add" : "Take out"}
             </Button>
           </Group>
         </Stack>
@@ -305,6 +351,7 @@ const EntryModal = ({
 const HistoryDrawer = ({ goal, onClose, onChanged }: { goal: SavingsGoal | null; onClose: () => void; onChanged: () => void }) => {
   const { formatMoney } = useCurrentUser();
   const [entries, setEntries] = useState<SavingsEntry[] | null>(null);
+  const [editingEntry, setEditingEntry] = useState<SavingsEntry | null>(null);
 
   const load = useCallback(async () => {
     if (!goal) return;
@@ -346,14 +393,29 @@ const HistoryDrawer = ({ goal, onClose, onChanged }: { goal: SavingsGoal | null;
                     {e.note ? ` · ${e.note}` : ""}
                   </Text>
                 </div>
-                <ActionIcon variant="subtle" color="red" onClick={() => remove(e)} aria-label="Delete entry">
-                  <IconTrash size={16} />
-                </ActionIcon>
+                <Group gap={4} wrap="nowrap">
+                  <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => setEditingEntry(e)} aria-label="Edit entry">
+                    <IconPencil size={16} />
+                  </ActionIcon>
+                  <ActionIcon variant="subtle" color="red" size="lg" onClick={() => remove(e)} aria-label="Delete entry">
+                    <IconTrash size={16} />
+                  </ActionIcon>
+                </Group>
               </Group>
             </Card>
           ))}
         </Stack>
       )}
+      <EntryModal
+        goal={editingEntry ? goal : null}
+        kind="deposit"
+        entry={editingEntry}
+        onClose={() => setEditingEntry(null)}
+        onDone={() => {
+          load();
+          onChanged();
+        }}
+      />
     </Drawer>
   );
 };
@@ -500,6 +562,7 @@ const GoalCard = ({
 const Savings = () => {
   const { formatMoney } = useCurrentUser();
   const { appearance } = useAppearance();
+  const isMobile = useIsMobile();
   const [goals, setGoals] = useState<SavingsGoal[] | null>(null);
   const [editing, setEditing] = useState<SavingsGoal | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
@@ -507,6 +570,12 @@ const Savings = () => {
   const [entryKind, setEntryKind] = useState<"deposit" | "withdraw">("deposit");
   const [historyGoal, setHistoryGoal] = useState<SavingsGoal | null>(null);
   const [celebrating, setCelebrating] = useState<SavingsGoal | null>(null);
+  const [prefill, setPrefill] = useState<GoalPrefill | null>(null);
+  const advice = useSavingsAdvice();
+  // the open tab is in the URL (?tab=planner) so links and refreshes keep it
+  const [params, setParams] = useSearchParams();
+  const tab = ["goals", "planner", "ideas"].includes(params.get("tab") ?? "") ? params.get("tab")! : "goals";
+  const setTab = (v: string | null) => v && setParams(v === "goals" ? {} : { tab: v }, { replace: true });
 
   const load = useCallback(async () => {
     try {
@@ -547,8 +616,9 @@ const Savings = () => {
   const totalTarget = (goals ?? []).reduce((s, g) => s + Number(g.target_amount), 0);
   const reachedCount = (goals ?? []).filter((g) => g.reached_timestamp).length;
 
-  const newGoal = () => {
+  const newGoal = (from: GoalPrefill | null = null) => {
     setEditing(null);
+    setPrefill(from);
     setGoalModalOpen(true);
   };
 
@@ -558,15 +628,35 @@ const Savings = () => {
         <div>
           <Title order={2}>Savings</Title>
           <Text c="dimmed" size="sm">
-            Set goals, put money aside, and watch them fill up.
+            Goals, planned purchases, and ideas for saving more.
           </Text>
         </div>
-        <Button leftSection={<IconPlus size={16} />} {...ctaProps(appearance)} onClick={newGoal}>
-          New goal
-        </Button>
+        {tab === "goals" && (
+          <Button leftSection={<IconPlus size={16} />} {...ctaProps(appearance)} onClick={() => newGoal()}>
+            New goal
+          </Button>
+        )}
       </Group>
 
-      {!goals ? (
+      <Tabs value={tab} onChange={setTab} keepMounted={false}>
+        <Tabs.List grow={isMobile}>
+          <Tabs.Tab value="goals" leftSection={<IconTarget size={16} />}>
+            Goals
+          </Tabs.Tab>
+          <Tabs.Tab value="planner" leftSection={<IconCalendarDollar size={16} />}>
+            Planner
+          </Tabs.Tab>
+          <Tabs.Tab value="ideas" leftSection={<IconBulb size={16} />}>
+            Ideas
+          </Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
+
+      {tab === "planner" ? (
+        <Planner goals={goals ?? []} advice={advice} onGoalsChanged={load} />
+      ) : tab === "ideas" ? (
+        <Ideas advice={advice} goals={goals ?? []} onCreateGoal={newGoal} />
+      ) : !goals ? (
         <Center py="xl">
           <Loader />
         </Center>
@@ -585,9 +675,14 @@ const Savings = () => {
               A trip, a new laptop, an emergency fund… pick a target, add money whenever you save, and celebrate when
               you get there.
             </Text>
-            <Button mt="sm" leftSection={<IconPlus size={16} />} onClick={newGoal}>
-              Create a goal
-            </Button>
+            <Group mt="sm" gap="sm" justify="center">
+              <Button leftSection={<IconPlus size={16} />} onClick={() => newGoal()}>
+                Create a goal
+              </Button>
+              <Button variant="default" leftSection={<IconBulb size={16} />} onClick={() => setTab("ideas")}>
+                See suggestions
+              </Button>
+            </Group>
           </Stack>
         </Card>
       ) : (
@@ -635,7 +730,17 @@ const Savings = () => {
         </>
       )}
 
-      <GoalModal opened={goalModalOpen} onClose={() => setGoalModalOpen(false)} goal={editing} onSaved={load} />
+      <GoalModal
+        opened={goalModalOpen}
+        onClose={() => setGoalModalOpen(false)}
+        goal={editing}
+        prefill={prefill}
+        onSaved={() => {
+          load();
+          // a goal made from a suggestion: show it
+          if (prefill) setTab("goals");
+        }}
+      />
       <EntryModal goal={entryGoal} kind={entryKind} onClose={() => setEntryGoal(null)} onDone={onEntry} />
       <HistoryDrawer goal={historyGoal} onClose={() => setHistoryGoal(null)} onChanged={load} />
 

@@ -50,6 +50,12 @@ body {
   position: sticky;
   top: 76px;
 }
+.settings-tabs[data-orientation="vertical"] .mantine-Tabs-tab {
+  justify-content: flex-start;
+}
+.settings-tabs[data-orientation="vertical"] .mantine-Tabs-tabLabel {
+  text-align: left;
+}
 .settings-tabs[data-orientation="horizontal"] {
   flex-wrap: nowrap;
   overflow-x: auto;

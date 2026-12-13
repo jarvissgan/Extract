@@ -349,6 +349,25 @@ test("savings goals track deposits, withdrawals and reaching the target", async 
   const raised = await api("PUT", `/savings/${uuid}`, { as: alice, body: { name: "Bike", target_amount: 900 } });
   assert.equal(raised.body.reached_timestamp, null);
 
+  // entries can be corrected; the total and reached state follow
+  const bonus = entries.body.find((e) => e.note === "Bonus");
+  const fixed = await api("PUT", `/savings/${uuid}/entries/${bonus.entry_uuid}`, {
+    as: alice,
+    body: { amount: 700, note: "Bonus + gift", entry_date: "2026-01-15T09:00:00.000Z" },
+  });
+  assert.equal(fixed.status, 200);
+  assert.equal(Number(fixed.body.goal.saved), 900);
+  assert.ok(fixed.body.goal.reached_timestamp);
+  const overdrawn = await api("PUT", `/savings/${uuid}/entries/${bonus.entry_uuid}`, {
+    as: alice,
+    body: { kind: "withdraw", amount: 300 },
+  });
+  assert.equal(overdrawn.status, 400);
+  const back = await api("PUT", `/savings/${uuid}/entries/${bonus.entry_uuid}`, { as: alice, body: { amount: 300 } });
+  assert.equal(Number(back.body.goal.saved), 500);
+  assert.equal(back.body.goal.reached_timestamp, null);
+  assert.equal((await api("PUT", `/savings/${uuid}/entries/${bonus.entry_uuid}`, { as: bob, body: { amount: 1 } })).status, 404);
+
   // other users can't see or touch it
   assert.equal((await api("GET", "/savings", { as: bob })).body.length, 0);
   assert.equal((await api("GET", `/savings/${uuid}/entries`, { as: bob })).status, 404);
@@ -357,6 +376,48 @@ test("savings goals track deposits, withdrawals and reaching the target", async 
 
   assert.equal((await api("DELETE", `/savings/${uuid}`, { as: alice })).status, 200);
   assert.equal((await api("GET", "/savings", { as: alice })).body.length, 0);
+});
+
+test("planned purchases are saved per user and can use a savings goal", async () => {
+  const goal = (await api("POST", "/savings", { as: alice, body: { name: "Console", target_amount: 600 } })).body;
+  const created = await api("POST", "/plans", {
+    as: alice,
+    body: { name: "PS5", amount: 750, plan_month: "2027-03", goal_uuid: goal.goal_uuid, from_savings: 400 },
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.body.plan_month, "2027-03");
+  assert.equal(Number(created.body.from_savings), 400);
+  const uuid = created.body.plan_uuid;
+
+  assert.equal((await api("POST", "/plans", { as: alice, body: { name: "x", amount: 10, plan_month: "2027-13" } })).status, 400);
+  assert.equal(
+    (await api("POST", "/plans", { as: alice, body: { name: "x", amount: 10, plan_month: "2027-01", from_savings: 20, goal_uuid: goal.goal_uuid } })).status,
+    400
+  );
+  // someone else's goal
+  const bobGoal = (await api("POST", "/savings", { as: bob, body: { name: "Bob's", target_amount: 10 } })).body;
+  assert.equal(
+    (await api("POST", "/plans", { as: alice, body: { name: "x", amount: 10, plan_month: "2027-01", goal_uuid: bobGoal.goal_uuid } })).status,
+    400
+  );
+
+  const moved = await api("PUT", `/plans/${uuid}`, {
+    as: alice,
+    body: { name: "PS5 Pro", amount: 900, plan_month: "2027-05", goal_uuid: goal.goal_uuid, from_savings: 400 },
+  });
+  assert.equal(moved.body.name, "PS5 Pro");
+  assert.equal((await api("GET", "/plans", { as: alice })).body.length, 1);
+  assert.equal((await api("GET", "/plans", { as: bob })).body.length, 0);
+  assert.equal((await api("DELETE", `/plans/${uuid}`, { as: bob })).status, 404);
+
+  // deleting the goal leaves the plan, paid from income instead
+  await api("DELETE", `/savings/${goal.goal_uuid}`, { as: alice });
+  const [left] = (await api("GET", "/plans", { as: alice })).body;
+  assert.equal(left.goal_uuid, null);
+  assert.equal(Number(left.from_savings), 0);
+
+  assert.equal((await api("DELETE", `/plans/${uuid}`, { as: alice })).status, 200);
+  await api("DELETE", `/savings/${bobGoal.goal_uuid}`, { as: bob });
 });
 
 test("suggests frequent transactions with their latest amount", async () => {

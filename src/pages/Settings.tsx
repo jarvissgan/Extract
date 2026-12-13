@@ -61,6 +61,10 @@ import {
   recurringSchema,
 } from "../../shared/schemas.js";
 
+// the Add button at the end of a row of inputs: level with the boxes (below their labels) on
+// wider screens, a full-width row of its own on phones
+const ADD_BUTTON = { mt: { base: 0, sm: 25 }, w: { base: "100%", sm: "auto" } } as const;
+
 const Section = ({ title, description, children }: { title: string; description: string; children: React.ReactNode }) => (
   <Paper withBorder shadow="xs" p={{ base: "md", sm: "lg" }}>
     <Title order={4}>{title}</Title>
@@ -216,7 +220,7 @@ const CategoriesSection = () => {
         ))}
       </Group>
       <form onSubmit={add}>
-        <Group align="flex-end" gap="sm">
+        <Group align="flex-start" gap="sm">
           <TextInput
             label="New category"
             placeholder="e.g. Kids"
@@ -226,7 +230,8 @@ const CategoriesSection = () => {
               setLabelError(null);
             }}
             error={labelError}
-            w={{ base: "100%", xs: 200 }}
+            style={{ flex: "1 1 150px" }}
+            maw={{ sm: 240 }}
           />
           <Select
             label="Color"
@@ -235,9 +240,10 @@ const CategoriesSection = () => {
             onChange={(v) => setColor(v || CATEGORY_COLORS[0])}
             leftSection={<ColorSwatch color={swatch(color)} size={14} />}
             allowDeselect={false}
-            w={{ base: "100%", xs: 140 }}
+            style={{ flex: "1 1 110px" }}
+            maw={{ sm: 150 }}
           />
-          <Button type="submit" leftSection={<IconPlus size={16} />} disabled={!slug(label)}>
+          <Button type="submit" {...ADD_BUTTON} leftSection={<IconPlus size={16} />} disabled={!slug(label)}>
             Add
           </Button>
         </Group>
@@ -419,9 +425,18 @@ const RecurringSection = () => {
               setCategory(next === "income" ? "income" : "other");
             }}
             allowDeselect={false}
-            w={{ base: "100%", xs: 110 }}
+            style={{ flex: "1 1 100px" }}
+            maw={{ sm: 120 }}
           />
-          <TextInput label="Name" placeholder={type === "income" ? "e.g. Salary" : "e.g. Rent"} value={name} onChange={(e) => setName(e.currentTarget.value)} error={errors.name} w={{ base: "100%", xs: 180 }} />
+          <TextInput
+            label="Name"
+            placeholder={type === "income" ? "e.g. Salary" : "e.g. Rent"}
+            value={name}
+            onChange={(e) => setName(e.currentTarget.value)}
+            error={errors.name}
+            style={{ flex: "1 1 160px" }}
+            maw={{ sm: 200 }}
+          />
           <NumberInput
             label="Amount"
             prefix={currencySymbol}
@@ -431,7 +446,8 @@ const RecurringSection = () => {
             value={amount}
             onChange={setAmount}
             error={errors.amount}
-            w={{ base: "100%", xs: 130 }}
+            style={{ flex: "1 1 120px" }}
+            maw={{ sm: 140 }}
           />
           <Select
             label="Category"
@@ -439,10 +455,20 @@ const RecurringSection = () => {
             value={category}
             onChange={(v) => setCategory(v || "other")}
             allowDeselect={false}
-            w={{ base: "100%", xs: 150 }}
+            style={{ flex: "1 1 140px" }}
+            maw={{ sm: 170 }}
           />
-          <NumberInput label="Day of month" min={1} max={31} value={day} onChange={setDay} error={errors.day_of_month} w={{ base: "100%", xs: 110 }} />
-          <Button type="submit" mt={{ base: 0, xs: 25 }} w={{ base: "100%", xs: "auto" }} leftSection={<IconPlus size={16} />}>
+          <NumberInput
+            label="Day of month"
+            min={1}
+            max={31}
+            value={day}
+            onChange={setDay}
+            error={errors.day_of_month}
+            style={{ flex: "1 1 90px" }}
+            maw={{ sm: 120 }}
+          />
+          <Button type="submit" {...ADD_BUTTON} leftSection={<IconPlus size={16} />}>
             Add
           </Button>
         </Group>
@@ -614,11 +640,12 @@ const IgnoreSection = () => {
               setError(null);
             }}
             error={error}
-            w={{ base: "100%", xs: 260 }}
+            style={{ flex: "1 1 200px" }}
+            maw={{ sm: 320 }}
           />
           <Button
             type="submit"
-            mt={{ base: 0, xs: 25 }}
+            {...ADD_BUTTON}
             leftSection={<IconPlus size={16} />}
             disabled={pattern.trim().length < 2 || ignoreRules.length >= MAX_IGNORE_RULES}
           >
@@ -692,17 +719,25 @@ const RulesSection = () => {
         </Table>
       )}
       <form onSubmit={add}>
-        <Group align="flex-end" gap="sm">
-          <TextInput label="Name contains" placeholder="e.g. grab" value={pattern} onChange={(e) => setPattern(e.currentTarget.value)} w={{ base: "100%", xs: 200 }} />
+        <Group align="flex-start" gap="sm">
+          <TextInput
+            label="Name contains"
+            placeholder="e.g. grab"
+            value={pattern}
+            onChange={(e) => setPattern(e.currentTarget.value)}
+            style={{ flex: "1 1 150px" }}
+            maw={{ sm: 240 }}
+          />
           <Select
             label="Category"
             data={categories.map(({ value, label }) => ({ value, label }))}
             value={category}
             onChange={(v) => setCategory(v || "other")}
             allowDeselect={false}
-            w={{ base: "100%", xs: 160 }}
+            style={{ flex: "1 1 130px" }}
+            maw={{ sm: 180 }}
           />
-          <Button type="submit" leftSection={<IconPlus size={16} />} disabled={pattern.trim().length < 2 || rules.length >= MAX_RULES}>
+          <Button type="submit" {...ADD_BUTTON} leftSection={<IconPlus size={16} />} disabled={pattern.trim().length < 2 || rules.length >= MAX_RULES}>
             Add rule
           </Button>
         </Group>

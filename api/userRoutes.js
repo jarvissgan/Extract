@@ -105,6 +105,7 @@ userRouter.delete(
     // delete child rows explicitly too, in case older tables have no ON DELETE CASCADE
     const { user_id } = req.currentUser;
     await query("DELETE FROM recurring_transaction WHERE user_id = ?", [user_id]);
+    await query("DELETE FROM planned_purchase WHERE user_id = ?", [user_id]);
     await query("DELETE FROM savings_entry WHERE user_id = ?", [user_id]);
     await query("DELETE FROM savings_goal WHERE user_id = ?", [user_id]);
     await query("DELETE FROM `transaction` WHERE user_id = ?", [user_id]);

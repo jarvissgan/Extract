@@ -565,3 +565,58 @@ test("a name can be left out of totals every month, and counted again from Setti
   await page.getByText("Home", { exact: true }).first().click();
   await expect(page.getByTestId("left-to-spend")).toHaveText("$10.00");
 });
+
+test("a savings entry can be corrected from the goal's history", async ({ page }) => {
+  await signUp(page, "fixer");
+  await page.getByText("Savings", { exact: true }).click();
+  await page.getByRole("button", { name: "New goal" }).click();
+  const goalDialog = page.getByRole("dialog", { name: "New savings goal" });
+  await goalDialog.getByLabel("What are you saving for?").fill("Bike");
+  await goalDialog.getByLabel("Target").fill("400");
+  await goalDialog.getByRole("button", { name: "Create goal" }).click();
+
+  const card = page.getByLabel("Savings goal Bike");
+  await card.getByRole("button", { name: "Add money" }).click();
+  let dialog = page.getByRole("dialog", { name: /Bike/ });
+  await dialog.getByLabel("Amount").fill("100");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(card.getByText("25%")).toBeVisible();
+
+  await card.getByRole("button", { name: "More options for Bike" }).click();
+  await page.getByRole("menuitem", { name: "History" }).click();
+  await page.getByRole("button", { name: "Edit entry" }).click();
+  dialog = page.getByRole("dialog", { name: /Edit entry/ });
+  await expect(dialog.getByLabel("Amount")).toHaveValue("$100");
+  await dialog.getByLabel("Amount").fill("200");
+  await dialog.getByLabel("Note").fill("Birthday money");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Birthday money")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card.getByText("50%")).toBeVisible();
+});
+
+test("the planner checks a purchase against spare money, and ideas suggest goals and savings", async ({ page }) => {
+  await devLogin(page, "alice@extract.local");
+  await expect(page).toHaveURL(/\/home\//);
+  await page.goto("/savings?tab=ideas");
+  await expect(page.getByRole("heading", { name: "Ways to spend less" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Planner" }).click();
+  await expect(page.getByText("Usually left over each month")).toBeVisible();
+  const name = `Console ${Date.now()}`;
+  await page.getByRole("button", { name: "Plan a purchase" }).click();
+  const dialog = page.getByRole("dialog", { name: "Plan a purchase" });
+  await dialog.getByLabel("What is it?").fill(name);
+  await dialog.getByLabel("Price").fill("10000000");
+  await expect(dialog.getByText("Not enough")).toBeVisible();
+  await dialog.getByLabel("Price").fill("1");
+  await expect(dialog.getByText("Affordable")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add plan" }).click();
+
+  const card = page.getByLabel(`Plan ${name}`);
+  await expect(card.getByText("Affordable")).toBeVisible();
+  await card.getByRole("button", { name: `More options for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Delete plan" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(card).toBeHidden();
+});

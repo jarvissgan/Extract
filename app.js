@@ -8,6 +8,7 @@ import userRouter from "./api/userRoutes.js";
 import transactionRouter from "./api/transactionRoutes.js";
 import recurringRouter from "./api/recurringRoutes.js";
 import savingsRouter from "./api/savingsRoutes.js";
+import planRouter from "./api/planRoutes.js";
 import { createAuthMiddleware } from "./api/auth.js";
 import { resolveCurrentUser } from "./api/currentUser.js";
 import { query } from "./db-connections.js";
@@ -84,6 +85,7 @@ export function createApp() {
   app.use("/api", transactionRouter);
   app.use("/api", recurringRouter);
   app.use("/api", savingsRouter);
+  app.use("/api", planRouter);
   app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 
   app.get("/authorized", requireAuth, (req, res) => {

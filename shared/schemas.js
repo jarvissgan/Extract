@@ -177,6 +177,20 @@ export const savingsGoalSchema = z.object({
   color: z.enum(GOAL_COLORS).default("pink"),
 });
 
+// Something to buy in a month: from_savings comes out of a goal, the rest from that month's money.
+export const plannedPurchaseSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(255),
+    amount: positiveAmount,
+    plan_month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month"),
+    goal_uuid: z.string().max(36).nullable().optional().transform((v) => v || null),
+    from_savings: z.preprocess((v) => (v === "" || v == null ? 0 : toNumber(v)), z.number({ error: "Must be a number" }).min(0, "Can't be negative").max(1_000_000_000)),
+    category: categoryKey.default("shopping"),
+    note: z.string().trim().max(255).nullable().optional().transform((v) => v || null),
+  })
+  .refine((p) => p.from_savings <= p.amount, { path: ["from_savings"], message: "More than the price" })
+  .refine((p) => p.from_savings === 0 || p.goal_uuid, { path: ["goal_uuid"], message: "Pick the goal it comes from" });
+
 export const savingsEntrySchema = z.object({
   kind: z.enum(["deposit", "withdraw"]).default("deposit"),
   amount: positiveAmount,
