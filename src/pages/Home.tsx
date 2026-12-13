@@ -10,6 +10,7 @@ import MonthHeader from "../components/MonthHeader";
 import QuickAddBar from "../components/QuickAddBar";
 import RecurringSuggestions from "../components/RecurringSuggestions";
 import TransactionTable from "../components/TransactionTable";
+import UnusualTransactions from "../components/UnusualTransactions";
 import { useCurrentUser } from "../context/UserContext";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
@@ -83,6 +84,8 @@ const Home = () => {
                   <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" />
                   <Figure label="Net" value={`${net < 0 ? "" : "+"}${formatMoney(net)}`} color={net < 0 ? "red" : undefined} />
               </Figures>
+
+              <UnusualTransactions transactions={transactions} />
 
               {!wide && isCurrentMonth && <RecurringSuggestions />}
               {!wide && <CategoryBreakdown transactions={transactions} />}

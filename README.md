@@ -11,7 +11,8 @@ Personal expense tracker built with React + Vite, Mantine UI, Auth0, Express and
 - Spots transactions that repeat every month (same name, similar amount and day, 3+ months in a row) and offers to make them recurring, on Home and in Settings
 - Savings goals with targets, deadlines, progress rings, editable history, and confetti when you reach one
 - Purchase planner: pick a month, how much comes from a savings goal, and see whether the rest fits what's usually left over (counting other plans), with the month it would fit if it doesn't
-- Savings ideas from the last six months: suggested goals sized to your spending (emergency fund, one-month buffer, travel) and ways to spend less (categories that went up, frequent small buys, repeating payments), each with an estimated saving
+- Savings ideas from the last six months: suggested goals sized to your spending (emergency fund, one-month buffer, travel) and ways to spend less (categories that went up, frequent small buys, repeating payments), each with an estimated saving; tap one to see its transactions
+- Flags unusually big expenses (compared with the same name, then the category, then all spending over the last six months): a card at the top of Home, an orange badge in lists, and an explanation on the transaction, until marked as expected
 - Ignore rules: names that are left out of every total each month (transfers between your own accounts, money paid back), set from a transaction or in Settings
 - Light, Dark and "A mode" (butter yellow and pink, with classic Pooh and his hunny pot) appearances, switchable from the header or Settings
 - Fast entry: a quick-add bar ("coffee 4.50", "+3200 salary", "lunch 12 yesterday #food"), suggestions from your history,

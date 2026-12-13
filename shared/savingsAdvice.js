@@ -135,6 +135,9 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
   const months = new Set(history.map((h) => h.month));
   const expenses = transactions.filter((t) => t.type === "expense" && !t.ignored && months.has(monthKey(t.createdAt)));
 
+  // the transactions behind a tip, so it can show them
+  const idsOf = (list) => list.map((t) => t.uuid).filter(Boolean);
+
   // a category that went up last month compared with the months before
   if (n >= 3) {
     const last = history[n - 1];
@@ -152,6 +155,8 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
           title: `${categoryLabel(c)} went up`,
           detail: `${fmt(spent)} last month against about ${fmt(usual)} usually. Getting back to normal saves the difference.`,
           monthly: round(extra),
+          // last month's, where the extra spending is
+          ids: idsOf(expenses.filter((t) => t.category === c && monthKey(t.createdAt) === last.month)),
         });
       }
     }
@@ -162,9 +167,10 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
   for (const t of expenses) {
     if (t.recurring || t.amount > 30 || ESSENTIAL.includes(t.category)) continue;
     const key = t.name.trim().toLowerCase();
-    const g = groups.get(key) ?? { name: t.name.trim(), count: 0, total: 0 };
+    const g = groups.get(key) ?? { name: t.name.trim(), count: 0, total: 0, items: [] };
     g.count += 1;
     g.total += t.amount;
+    g.items.push(t);
     groups.set(key, g);
   }
   const frequent = [...groups.values()]
@@ -179,6 +185,7 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
       title: `${g.name}, ${Math.round(g.perMonth)} times a month`,
       detail: `About ${fmt(g.monthlyTotal)} a month in small amounts. Half as often saves around ${fmt(g.monthlyTotal / 2)}.`,
       monthly: round(g.monthlyTotal / 2),
+      ids: idsOf(g.items),
     });
   }
 
@@ -187,8 +194,9 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
   for (const t of expenses) {
     if (!t.recurring || t.category === "housing") continue;
     const key = t.name.trim().toLowerCase();
-    const r = repeating.get(key) ?? { name: t.name.trim(), total: 0 };
+    const r = repeating.get(key) ?? { name: t.name.trim(), total: 0, items: [] };
     r.total += t.amount;
+    r.items.push(t);
     repeating.set(key, r);
   }
   if (repeating.size) {
@@ -200,6 +208,7 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
       title: `${list.length} repeating payment${list.length === 1 ? "" : "s"}`,
       detail: `${list.map((r) => r.name).slice(0, 4).join(", ")}${list.length > 4 ? "…" : ""}: about ${fmt(total)} a month. Dropping the one you use least saves around ${fmt(list[0].monthly)}.`,
       monthly: round(list[0].monthly),
+      ids: idsOf(list.flatMap((r) => r.items)),
     });
   }
 
@@ -214,6 +223,7 @@ export const savingTips = (history, transactions, categoryLabel = (c) => c, fmt 
       title: `Spend a fifth less on ${what}`,
       detail: `You average ${fmt(spent)} a month on ${categoryLabel(c).toLowerCase()}.`,
       monthly: round(spent * 0.2),
+      ids: idsOf(expenses.filter((t) => t.category === c)),
     });
   }
 

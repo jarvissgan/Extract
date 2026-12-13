@@ -1,4 +1,5 @@
 export interface AdviceTransaction {
+  uuid?: string;
   type: "income" | "expense";
   amount: number;
   category: string;
@@ -38,6 +39,8 @@ export interface SavingTip {
   title: string;
   detail: string;
   monthly: number;
+  // the transactions it's about
+  ids: string[];
 }
 export interface PlanInput {
   plan_uuid?: string;

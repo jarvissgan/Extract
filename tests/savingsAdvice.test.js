@@ -8,6 +8,7 @@ const tx = (month, day, type, amount, category, name = category, extra = {}) => 
   amount,
   category,
   name,
+  uuid: `${name}-${month}-${day}-${amount}`,
   createdAt: new Date(2026, month - 1, day, 12).toISOString(),
   ...extra,
 });
@@ -56,6 +57,11 @@ test("tips: rising categories, frequent small buys, repeating payments, biggest 
   assert.equal(keys.includes("trim-food"), false); // already covered by rising
   for (let i = 1; i < tips.length; i++) assert.ok(tips[i - 1].monthly >= tips[i].monthly);
   assert.equal(tips.find((t) => t.key === "habit-coffee").monthly, 20);
+  // each tip lists its transactions
+  assert.equal(tips.find((t) => t.key === "habit-coffee").ids.length, 32);
+  const rising = tips.find((t) => t.key === "rising-food").ids;
+  assert.ok(rising.length === 9 && rising.every((id) => id.includes("-6-")), rising.join()); // June's food
+  assert.deepEqual(tips.find((t) => t.key === "subscriptions").ids.length, 4); // streaming, not rent
 });
 
 test("a planned purchase is affordable, tight or short, counting savings and earlier plans", () => {

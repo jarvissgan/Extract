@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Anchor, Badge, Box, Card, Checkbox, ColorSwatch, Divider, Group, NativeSelect, Stack, Table, Text, ThemeIcon, Tooltip, UnstyledButton, useMantineTheme } from "@mantine/core";
-import { IconChevronDown, IconChevronUp, IconEyeOff, IconReceipt, IconRepeat, IconSelector } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconEyeOff, IconReceipt, IconRepeat, IconSelector } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router";
 import { findCategory, formatWhen } from "../lib/transactions";
 import type { Transaction } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
+import { useUnusual } from "../context/UnusualContext";
 import { useAppearance } from "../theme/Appearance";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { HoneyPot } from "./Pooh";
@@ -19,6 +20,22 @@ interface Props {
   selected?: Set<string>;
   onSelectedChange?: (selected: Set<string>) => void;
 }
+
+// an expense much bigger than usual; the reason shows on hover and on the transaction's page
+const UnusualBadge = ({ reason }: { reason: string }) => (
+  <Tooltip label={reason} withArrow multiline maw={260} events={{ hover: true, focus: true, touch: false }}>
+    <Badge
+      color="orange"
+      variant="light"
+      size="sm"
+      leftSection={<IconAlertTriangle size={12} />}
+      style={{ flexShrink: 0 }}
+      aria-label={`Unusual: ${reason}`}
+    >
+      Unusual
+    </Badge>
+  </Tooltip>
+);
 
 const SortHeader = ({
   label,
@@ -55,6 +72,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
   const navigate = useNavigate();
   const fromHere = useFromHere();
   const { sqid, categories, formatMoney } = useCurrentUser();
+  const { unusualReason } = useUnusual();
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true });
   const { appearance } = useAppearance();
   const isMobile = useIsMobile();
@@ -152,6 +170,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
           const to = `/transactions/${sqid}/${t.uuid}`;
           const category = findCategory(categories, t.category);
           const isSelected = selectable && selected!.has(t.uuid);
+          const unusual = unusualReason(t);
           return (
             <Box key={t.uuid} bg={isSelected ? "var(--mantine-primary-color-light)" : undefined}>
               {i > 0 && <Divider />}
@@ -176,6 +195,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                       </Text>
                       {t.recurring && <IconRepeat size={14} aria-label="Recurring" style={{ flexShrink: 0 }} />}
                       {t.ignored && <IconEyeOff size={14} aria-label="Ignored in totals" style={{ flexShrink: 0 }} />}
+                      {unusual && <UnusualBadge reason={unusual} />}
                     </Group>
                     <Group gap={6} wrap="nowrap">
                       <ColorSwatch color={swatch(category.color)} size={8} withShadow={false} />
@@ -186,7 +206,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                   </div>
                   <Text
                     fw={700}
-                    c={t.ignored ? "dimmed" : t.type === "income" ? "teal" : undefined}
+                    c={t.ignored ? "dimmed" : unusual ? "orange" : t.type === "income" ? "teal" : undefined}
                     td={t.ignored ? "line-through" : undefined}
                     className="tabular"
                     style={{ flexShrink: 0 }}
@@ -229,6 +249,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
           {sorted.map((t) => {
             const to = `/transactions/${sqid}/${t.uuid}`;
             const category = findCategory(categories, t.category);
+            const unusual = unusualReason(t);
             return (
               // the row is clickable with a mouse; the name link makes it reachable by keyboard
               <Table.Tr
@@ -257,6 +278,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                         <IconEyeOff size={14} aria-label="Ignored in totals" />
                       </Tooltip>
                     )}
+                    {unusual && <UnusualBadge reason={unusual} />}
                   </Group>
                 </Table.Td>
                 <Table.Td>
@@ -266,7 +288,8 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                 </Table.Td>
                 <Table.Td
                   ta="right"
-                  c={t.ignored ? "dimmed" : t.type === "income" ? "teal" : undefined}
+                  c={t.ignored ? "dimmed" : unusual ? "orange" : t.type === "income" ? "teal" : undefined}
+                  fw={unusual ? 700 : undefined}
                   td={t.ignored ? "line-through" : undefined}
                   style={{ fontVariantNumeric: "tabular-nums" }}
                 >

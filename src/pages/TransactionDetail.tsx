@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import {
+  Alert,
   Anchor,
   Badge,
   Button,
@@ -24,10 +25,11 @@ import {
 import { DateTimePicker } from "@mantine/dates";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { IconArrowLeft, IconCopy, IconRepeat, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft, IconCopy, IconRepeat, IconTrash } from "@tabler/icons-react";
 import { useTransactionEntry } from "../context/TransactionEntry";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSaveAccount } from "../hooks/useSaveAccount";
+import { useUnusual } from "../context/UnusualContext";
 import dayjs from "dayjs";
 import api, { errorStatus } from "../lib/api";
 import { findCategory, formatDateTime, toTransaction } from "../lib/transactions";
@@ -217,6 +219,8 @@ const TransactionDetail = () => {
   }, [transaction_uuid]);
 
   // ignore rules (Settings → Categories) that match this name
+  const { unusualReason, setExpected } = useUnusual();
+  const unusual = original ? unusualReason(original) : null;
   const ignored = isIgnored(name, ignoreRules);
   const toggleIgnored = async () => {
     const lower = name.trim().toLowerCase();
@@ -418,6 +422,22 @@ const TransactionDetail = () => {
           </Group>
         )}
       </Group>
+
+      {unusual && (
+        <Alert
+          color="orange"
+          variant="light"
+          icon={<IconAlertTriangle size={20} />}
+          title="Unusually high amount"
+        >
+          <Group justify="space-between" gap="sm">
+            <Text size="sm">{unusual}. Check it&apos;s right, or mark it as expected to stop flagging it.</Text>
+            <Button size="xs" variant="white" color="orange" onClick={() => setExpected(original!.uuid, true)}>
+              It&apos;s expected
+            </Button>
+          </Group>
+        </Alert>
+      )}
 
       {/* wide screens: the form on the left, a summary and related transactions on the right */}
       <Grid gutter="md">

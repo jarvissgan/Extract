@@ -600,6 +600,13 @@ test("the planner checks a purchase against spare money, and ideas suggest goals
   await expect(page).toHaveURL(/\/home\//);
   await page.goto("/savings?tab=ideas");
   await expect(page.getByRole("heading", { name: "Ways to spend less" })).toBeVisible();
+  // a tip opens the transactions behind it
+  await page.getByTestId("saving-tip").first().click();
+  const tip = page.getByRole("dialog");
+  await expect(tip.getByText(/\d+ transactions?,/)).toBeVisible();
+  await expect(tip.getByTestId("transaction-item").or(tip.locator("tbody tr")).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
 
   await page.getByRole("tab", { name: "Planner" }).click();
   await expect(page.getByText("Usually left over each month")).toBeVisible();
@@ -619,4 +626,24 @@ test("the planner checks a purchase against spare money, and ideas suggest goals
   await page.getByRole("menuitem", { name: "Delete plan" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(card).toBeHidden();
+});
+
+test("an unusually big expense is flagged on Home and its page, until marked as expected", async ({ page }) => {
+  await signUp(page, "unusual");
+  for (const amount of ["5", "5.5", "4.8"]) await addTransaction(page, "Coffee", amount);
+  await expect(page.getByLabel("Unusual transactions")).toBeHidden();
+
+  await addTransaction(page, "Coffee", "60");
+  const card = page.getByLabel("Unusual transactions");
+  await expect(card.getByText("1 unusual transaction")).toBeVisible();
+  await expect(card.getByText(/what you usually spend on Coffee/)).toBeVisible();
+  await expect(page.getByLabel(/^Unusual: /).first()).toBeVisible(); // the badge in the list
+
+  await card.getByRole("link", { name: /Coffee/ }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "Unusually high amount" });
+  await expect(alert).toBeVisible();
+  await alert.getByRole("button", { name: "It's expected" }).click();
+  await expect(alert).toBeHidden();
+  await page.goBack();
+  await expect(page.getByLabel("Unusual transactions")).toBeHidden();
 });

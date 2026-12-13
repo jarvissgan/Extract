@@ -6,6 +6,7 @@ import { useIsMobile } from "./hooks/useIsMobile";
 import { UserProvider } from "./context/UserContext";
 import AppRoutes from "./AppRoutes";
 import { TransactionEntryProvider } from "./context/TransactionEntry";
+import { UnusualProvider } from "./context/UnusualContext";
 import { AppearanceProvider } from "./theme/Appearance";
 
 // Phones: messages sit just above the tab bar, so they never cover it, the + button or the header.
@@ -26,9 +27,11 @@ const App = () => (
         <ModalsProvider>
           <AppNotifications />
           <UserProvider>
-            <TransactionEntryProvider>
-              <AppRoutes />
-            </TransactionEntryProvider>
+            <UnusualProvider>
+              <TransactionEntryProvider>
+                <AppRoutes />
+              </TransactionEntryProvider>
+            </UnusualProvider>
           </UserProvider>
         </ModalsProvider>
       </AppearanceProvider>

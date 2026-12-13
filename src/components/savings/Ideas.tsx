@@ -1,6 +1,24 @@
 import { useMemo } from "react";
-import { Badge, Button, Card, Center, Group, Loader, SimpleGrid, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import { IconArrowUpRight, IconCoffee, IconPlus, IconRepeat, IconScissors } from "@tabler/icons-react";
+import { useSearchParams } from "react-router";
+import {
+  Badge,
+  Button,
+  Card,
+  Center,
+  Drawer,
+  Group,
+  Loader,
+  SimpleGrid,
+  Stack,
+  Text,
+  ThemeIcon,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { IconArrowUpRight, IconChevronRight, IconCoffee, IconPlus, IconRepeat, IconScissors } from "@tabler/icons-react";
+import TransactionTable from "../TransactionTable";
+import { useIsMobile } from "../../hooks/useIsMobile";
+import { sumAmounts } from "../../lib/transactions";
 import type { GoalPrefill, SavingsGoal } from "../../lib/types";
 import type { SavingsAdvice } from "../../hooks/useSavingsAdvice";
 import { savingTips, suggestGoals, type SavingTip } from "../../../shared/savingsAdvice.js";
@@ -26,6 +44,24 @@ const Ideas = ({
   const suggested = useMemo(() => suggestGoals(avg, goals, money), [avg, goals, money]);
   const tips = useMemo(() => savingTips(history, transactions, label, money), [history, transactions, label, money]);
   const total = tips.reduce((s, t) => s + t.monthly, 0);
+  const isMobile = useIsMobile();
+
+  // the open tip is in the URL (?tip=...), so going back from a transaction reopens it
+  const [params, setParams] = useSearchParams();
+  const openTip = tips.find((t) => t.key === params.get("tip")) ?? null;
+  const showTip = (key: string | null) => {
+    const next = new URLSearchParams(params);
+    if (key) next.set("tip", key);
+    else next.delete("tip");
+    setParams(next, { replace: !key });
+  };
+  const tipTransactions = useMemo(() => {
+    if (!openTip) return [];
+    const ids = new Set(openTip.ids);
+    return transactions
+      .filter((t) => ids.has(t.uuid))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [openTip, transactions]);
 
   if (loading) {
     return (
@@ -113,14 +149,20 @@ const Ideas = ({
             {tips.map((t, i) => {
               const Icon = TIP_ICON[t.kind];
               return (
-                <Group
+                <UnstyledButton
                   key={t.key}
-                  wrap="nowrap"
-                  align="flex-start"
-                  gap="sm"
+                  onClick={() => showTip(t.key)}
+                  className="hover-row"
+                  display="flex"
+                  w="100%"
                   px="md"
                   py="sm"
-                  style={i ? { borderTop: "1px solid var(--mantine-color-default-border)" } : undefined}
+                  style={{
+                    gap: "var(--mantine-spacing-sm)",
+                    alignItems: "flex-start",
+                    borderTop: i ? "1px solid var(--mantine-color-default-border)" : undefined,
+                  }}
+                  aria-label={`${t.title}: show the transactions`}
                   data-testid="saving-tip"
                 >
                   <ThemeIcon variant="light" color="gray" size={32} radius="md">
@@ -142,16 +184,46 @@ const Ideas = ({
                       {money(t.monthly * 12)}/yr
                     </Text>
                   </Stack>
-                </Group>
+                  <IconChevronRight size={16} style={{ flexShrink: 0, alignSelf: "center", opacity: 0.5 }} />
+                </UnstyledButton>
               );
             })}
           </Card>
         )}
         <Text size="xs" c="dimmed">
           Based on the last {avg.months} full month{avg.months === 1 ? "" : "s"}, leaving out ignored transactions.
-          Estimates, not promises.
+          Estimates, not promises. Tap one to see its transactions.
         </Text>
       </Stack>
+
+      <Drawer
+        opened={!!openTip}
+        onClose={() => showTip(null)}
+        position={isMobile ? "bottom" : "right"}
+        size={isMobile ? "92%" : "xl"}
+        title={openTip?.title}
+      >
+        {openTip && (
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">
+              {openTip.detail}
+            </Text>
+            <Group justify="space-between">
+              <Text size="sm">
+                {tipTransactions.length} transaction{tipTransactions.length === 1 ? "" : "s"},{" "}
+                <Text span fw={700} className="tabular">
+                  {money(sumAmounts(tipTransactions))}
+                </Text>
+                {openTip.kind === "rising" ? " last month" : ` over ${avg.months} month${avg.months === 1 ? "" : "s"}`}
+              </Text>
+              <Badge color="teal" variant="light">
+                Save ~{money(openTip.monthly)}/mo
+              </Badge>
+            </Group>
+            <TransactionTable transactions={tipTransactions} emptyText="No transactions found." />
+          </Stack>
+        )}
+      </Drawer>
     </Stack>
   );
 };

@@ -175,3 +175,15 @@ body {
 .mantine-AppShell-header {
   padding-top: env(safe-area-inset-top);
 }
+
+/* a whole row that opens something */
+.hover-row {
+  transition: background-color 120ms ease;
+}
+.hover-row:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+.hover-row:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
