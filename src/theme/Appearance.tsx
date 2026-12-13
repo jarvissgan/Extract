@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useReducedMotion } from "@mantine/hooks";
 import {
   createTheme,
   MantineProvider,
@@ -149,6 +150,21 @@ interface AppearanceContextValue {
   setAppearance: (value: Appearance) => void;
 }
 
+// With the system's "reduce motion" setting, overlays fade in place instead of sliding,
+// dropping or scaling. (Dialogs that pass their own transition use useMotion() for the same.)
+const fade = { transitionProps: { transition: "fade", duration: 150 } } as const;
+const reducedMotionTheme = createTheme({
+  components: {
+    Modal: { defaultProps: fade },
+    Drawer: { defaultProps: fade },
+    Menu: { defaultProps: fade },
+    Popover: { defaultProps: fade },
+    Tooltip: { defaultProps: fade },
+    Combobox: { defaultProps: fade },
+    HoverCard: { defaultProps: fade },
+  },
+});
+
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
 // Wraps MantineProvider so the whole app follows the chosen appearance.
@@ -171,11 +187,16 @@ export const AppearanceProvider = ({ children }: { children: ReactNode }) => {
   }, [appearance]);
 
   const value = useMemo(() => ({ appearance, setAppearance }), [appearance]);
+  const reducedMotion = useReducedMotion();
+  const theme = useMemo(() => {
+    const base = appearance === "a" ? aTheme : baseTheme;
+    return reducedMotion ? mergeThemeOverrides(base, reducedMotionTheme) : base;
+  }, [appearance, reducedMotion]);
 
   return (
     <AppearanceContext.Provider value={value}>
       <MantineProvider
-        theme={appearance === "a" ? aTheme : baseTheme}
+        theme={theme}
         forceColorScheme={appearance === "dark" ? "dark" : "light"}
         cssVariablesResolver={appearance === "a" ? aVariables : noVariables}
       >

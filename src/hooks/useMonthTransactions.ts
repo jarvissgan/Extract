@@ -4,6 +4,7 @@ import { useLocation, useSearchParams } from "react-router";
 import api from "../lib/api";
 import { expensesOf, incomeOf, sumAmounts, toTransaction } from "../lib/transactions";
 import type { Transaction, TransactionRow } from "../lib/types";
+import { usePageSwipe } from "./usePageSwipe";
 import { useCurrentUser } from "../context/UserContext";
 
 // Where a transaction link was opened from (page + ?month=), so Back returns there.
@@ -36,7 +37,19 @@ export const useSelectedMonth = () => {
     setParams(next, { replace: true });
   };
 
-  return { month, setMonth };
+  // which way the month last moved, so the page can slide the right way
+  const key = month.format("YYYY-MM");
+  const [moved, setMoved] = useState<{ key: string; direction: "next" | "prev" | null }>({ key, direction: null });
+  if (moved.key !== key) setMoved({ key, direction: key > moved.key ? "next" : "prev" });
+
+  // swipe left for the next month (not past this one), right for the previous
+  const isCurrent = month.isSame(dayjs(), "month");
+  const swipe = usePageSwipe({
+    onNext: isCurrent ? undefined : () => setMonth(month.add(1, "month").format("YYYY-MM-DD")),
+    onPrev: () => setMonth(month.subtract(1, "month").format("YYYY-MM-DD")),
+  });
+
+  return { month, setMonth, direction: moved.direction, swipe };
 };
 
 // Loads the signed-in user's transactions between two local-time instants.

@@ -38,12 +38,13 @@ import TransactionTable from "../components/TransactionTable";
 import { useCurrentUser } from "../context/UserContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
+import { slideClass } from "../hooks/usePageSwipe";
 import { downloadFile, transactionsToCsv } from "../lib/csv";
 import { expensesOf, findCategory, incomeOf, sumAmounts } from "../lib/transactions";
 
 const Transactions = () => {
   const { categories, formatMoney, hideAmounts, notifyTransactionsChanged } = useCurrentUser();
-  const { month, setMonth } = useSelectedMonth();
+  const { month, setMonth, direction, swipe } = useSelectedMonth();
   const isMobile = useIsMobile();
   const { transactions, loading, error } = useMonthTransactions(month);
   const [search, setSearch] = useState("");
@@ -138,10 +139,12 @@ const Transactions = () => {
     downloadFile(`transactions-${month.format("YYYY-MM")}.csv`, transactionsToCsv(filtered, categories));
 
   return (
-    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md">
+    // swipe sideways to change month
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" {...swipe}>
       <MonthHeader title="Transactions" month={month} onMonthChange={setMonth} />
       <QuickAddBar />
 
+      <Stack gap="md" key={month.format("YYYY-MM")} className={slideClass(direction)}>
       {loading ? (
         <Center py="xl">
           <Loader />
@@ -303,6 +306,7 @@ const Transactions = () => {
           )}
         </>
       )}
+      </Stack>
 
       <StatementImportModal opened={importOpened} onClose={importModal.close} onImported={showImported} />
     </Stack>

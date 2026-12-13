@@ -26,6 +26,7 @@ import { findDuplicates } from "../../shared/importDuplicates.js";
 import type { TransactionRow } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useMotion } from "../hooks/useMotion";
 import { categoryFromRules, describeError, importSchema, MAX_IMPORT_ROWS } from "../../shared/schemas.js";
 
 // PDFs: DBS/POSB statements. CSVs: digibank transaction history, or any CSV with date,
@@ -55,6 +56,7 @@ const KIND_BADGE: Partial<Record<StatementRow["kind"], { label: string; color: s
 
 const StatementImportModal = ({ opened, onClose, onImported }: Props) => {
   const isMobile = useIsMobile();
+  const motion = useMotion();
   const { sqid, categories, rules, formatMoney, notifyTransactionsChanged } = useCurrentUser();
   const [picked, setPicked] = useState<File[]>([]);
   const [queue, setQueue] = useState<File[]>([]);
@@ -233,7 +235,7 @@ const StatementImportModal = ({ opened, onClose, onImported }: Props) => {
       size="xl"
       centered
       fullScreen={isMobile}
-      transitionProps={{ transition: isMobile ? "slide-up" : "pop" }}
+      transitionProps={motion.sheet}
     >
       <Stack>
         {!rows.length && !reading && !passwordPrompt && (

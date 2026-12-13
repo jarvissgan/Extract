@@ -1,5 +1,5 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { Center, Grid, Group, Loader, Stack, Text } from "@mantine/core";
+import { Box, Center, Grid, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useMediaQuery } from "@mantine/hooks";
@@ -13,6 +13,7 @@ import TransactionTable from "../components/TransactionTable";
 import UnusualTransactions from "../components/UnusualTransactions";
 import { useCurrentUser } from "../context/UserContext";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
+import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 
 // One figure in the totals row under the budget.
@@ -23,7 +24,7 @@ const Home = () => {
   const { user, categoryBudgets, categories, formatMoney } = useCurrentUser();
   // the name chosen in setup or Settings; the login's name only until the account exists
   const firstName = user?.username?.trim().split(/\s+/)[0] || authUser?.given_name || authUser?.name || "there";
-  const { month, setMonth } = useSelectedMonth();
+  const { month, setMonth, direction, swipe } = useSelectedMonth();
   // lg and up (1200px): a side column for where the money went
   const wide = useMediaQuery("(min-width: 75em)", false, { getInitialValueInEffect: false });
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
@@ -45,9 +46,11 @@ const Home = () => {
     .map(([key]) => findCategory(categories, key).label);
 
   return (
-    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" maw={1500}>
+    // swipe sideways to change month
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" maw={1500} {...swipe}>
       <MonthHeader title={`Hello, ${firstName}`} month={month} onMonthChange={setMonth} />
 
+      <Box key={month.format("YYYY-MM")} className={slideClass(direction)}>
       {loading ? (
         <Center py="xl">
           <Loader />
@@ -103,6 +106,7 @@ const Home = () => {
           )}
         </Grid>
       )}
+      </Box>
     </Stack>
   );
 };

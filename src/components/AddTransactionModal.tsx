@@ -21,6 +21,7 @@ import type { TransactionType } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
 import { useTransactionEntry, type EntryPrefill } from "../context/TransactionEntry";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useMotion } from "../hooks/useMotion";
 import { categoryFromRules, fieldErrors, transactionSchema } from "../../shared/schemas.js";
 
 const today = () => dayjs().format("YYYY-MM-DD");
@@ -56,6 +57,7 @@ const AddTransactionModal = ({ opened, onClose, prefill }: Props) => {
   const [submitting, setSubmitting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
+  const motion = useMotion();
   // which button submitted the form
   const keepOpenRef = useRef(false);
 
@@ -169,7 +171,7 @@ const AddTransactionModal = ({ opened, onClose, prefill }: Props) => {
       title="Add transaction"
       centered
       fullScreen={isMobile}
-      transitionProps={{ transition: isMobile ? "slide-up" : "pop" }}
+      transitionProps={motion.sheet}
     >
       <form onSubmit={onSubmit} noValidate>
         <Stack>

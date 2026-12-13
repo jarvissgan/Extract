@@ -1,11 +1,18 @@
 import { useMemo, useState } from "react";
-import { Anchor, Badge, Box, Card, Checkbox, ColorSwatch, Divider, Group, NativeSelect, Stack, Table, Text, ThemeIcon, Tooltip, UnstyledButton, useMantineTheme } from "@mantine/core";
-import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconEyeOff, IconReceipt, IconRepeat, IconSelector } from "@tabler/icons-react";
+import { Anchor, Badge, Box, Button, Card, Checkbox, CloseButton, ColorSwatch, Divider, Group, NativeSelect, Stack, Table, Text, ThemeIcon, Tooltip, UnstyledButton, useMantineTheme } from "@mantine/core";
+import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconCopy, IconEyeOff, IconReceipt, IconRepeat, IconSelector, IconTrash } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router";
 import { findCategory, formatWhen } from "../lib/transactions";
 import type { Transaction } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
 import { useUnusual } from "../context/UnusualContext";
+import { useTransactionEntry } from "../context/TransactionEntry";
+import { notifications } from "@mantine/notifications";
+import api from "../lib/api";
+import SwipeRow from "./SwipeRow";
+
+// set once the swipe tip has been seen (or a row swiped)
+const HINT_KEY = "extract.swipeHint";
 import { useAppearance } from "../theme/Appearance";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { HoneyPot } from "./Pooh";
@@ -81,6 +88,65 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
   const onSort = (key: SortKey) =>
     setSort((s) => ({ key, desc: s.key === key ? !s.desc : key === "date" || key === "amount" }));
 
+  // phones: swipe a row to delete it (with undo) or add it again
+  const { openAdd } = useTransactionEntry();
+  const { notifyTransactionsChanged } = useCurrentUser();
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const [showHint, setShowHint] = useState(() => !localStorage.getItem(HINT_KEY));
+  const hideHint = () => {
+    localStorage.setItem(HINT_KEY, "1");
+    setShowHint(false);
+  };
+  const unhide = (uuid: string) =>
+    setRemoved((prev) => {
+      const next = new Set(prev);
+      next.delete(uuid);
+      return next;
+    });
+  const remove = async (t: Transaction) => {
+    setRemoved((prev) => new Set(prev).add(t.uuid));
+    try {
+      await api.delete(`/transaction/${t.uuid}`);
+      notifyTransactionsChanged();
+    } catch {
+      unhide(t.uuid);
+      notifications.show({ color: "red", message: `Couldn't delete ${t.name}. Try again.` });
+      return;
+    }
+    const id = notifications.show({
+      color: "gray",
+      autoClose: 6000,
+      message: (
+        <Group justify="space-between" wrap="nowrap" gap="sm">
+          <Text size="sm">Deleted {t.name}</Text>
+          <Button
+            size="compact-xs"
+            variant="light"
+            onClick={async () => {
+              notifications.hide(id);
+              try {
+                // puts it back as it was (as a new entry)
+                await api.post("/transaction", {
+                  sqid,
+                  transaction_type: t.type,
+                  transaction_name: t.name,
+                  transaction_amount: t.amount,
+                  transaction_details: { category: t.category, transaction_note: t.note, ...(t.dateOnly ? { date_only: true } : {}) },
+                  transaction_date: t.createdAt,
+                });
+                notifyTransactionsChanged();
+              } catch {
+                notifications.show({ color: "red", message: "Couldn't bring it back." });
+              }
+            }}
+          >
+            Undo
+          </Button>
+        </Group>
+      ),
+    });
+  };
+
   const sorted = useMemo(() => {
     const value = (t: Transaction) =>
       sort.key === "amount"
@@ -90,12 +156,12 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
           : sort.key === "category"
             ? findCategory(categories, t.category).label.toLowerCase()
             : t.name.toLowerCase();
-    return [...transactions].sort((a, b) => {
+    return transactions.filter((t) => !removed.has(t.uuid)).sort((a, b) => {
       const [x, y] = [value(a), value(b)];
       const cmp = x < y ? -1 : x > y ? 1 : 0;
       return sort.desc ? -cmp : cmp;
     });
-  }, [transactions, sort, categories]);
+  }, [transactions, sort, categories, removed]);
 
   if (!transactions.length) {
     return (
@@ -166,15 +232,37 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
           />
         </Group>
         <Divider />
+        {showHint && (
+          <>
+            <Group justify="space-between" wrap="nowrap" px="md" py={6} gap="xs" bg="var(--mantine-primary-color-light)">
+              <Text size="xs">Tip: swipe a transaction left to delete it, or right to add it again.</Text>
+              <CloseButton size="sm" aria-label="Hide tip" onClick={hideHint} />
+            </Group>
+            <Divider />
+          </>
+        )}
         {sorted.map((t, i) => {
           const to = `/transactions/${sqid}/${t.uuid}`;
           const category = findCategory(categories, t.category);
           const isSelected = selectable && selected!.has(t.uuid);
           const unusual = unusualReason(t);
           return (
-            <Box key={t.uuid} bg={isSelected ? "var(--mantine-primary-color-light)" : undefined}>
+            <Box key={t.uuid} style={{ background: "inherit" }}>
               {i > 0 && <Divider />}
-              <Group gap={0} wrap="nowrap" pl={selectable ? "md" : 0}>
+              <SwipeRow
+                // paused while picking rows for a bulk action
+                disabled={selectable && selected!.size > 0}
+                onSwiped={hideHint}
+                right={{
+                  label: "Add again",
+                  icon: <IconCopy size={18} />,
+                  color: "teal",
+                  onAction: () =>
+                    openAdd({ type: t.type, name: t.name, amount: t.amount, category: t.category, note: t.note }),
+                }}
+                left={{ label: "Delete", icon: <IconTrash size={18} />, color: "red", removes: true, onAction: () => remove(t) }}
+              >
+              <Group gap={0} wrap="nowrap" pl={selectable ? "md" : 0} bg={isSelected ? "var(--mantine-primary-color-light)" : undefined}>
                 {selectable && (
                   <Checkbox aria-label={`Select ${t.name}`} checked={isSelected} onChange={() => toggle(t.uuid)} />
                 )}
@@ -216,6 +304,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                   </Text>
                 </UnstyledButton>
               </Group>
+              </SwipeRow>
             </Box>
           );
         })}

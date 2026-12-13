@@ -21,7 +21,9 @@ Personal expense tracker built with React + Vite, Mantine UI, Auth0, Express and
   with transfers and card payments left out and duplicates detected
 - Download all your data as JSON, or delete your account
 
-Works on phones: bottom tab bar, full-screen forms, lists instead of tables, and it can be added to the home screen as an app. See [`mobile.md`](mobile.md) for the mobile-first rules every change follows.
+Works on phones: bottom tab bar, full-screen forms, lists instead of tables, and it can be added to the home screen as an app.
+Gestures: swipe a transaction left to delete it (with undo) or right to add it again, swipe sideways to change month (Home,
+Transactions) or tab (Savings), and pull down to refresh. With the system's reduced motion setting, things fade instead of sliding. See [`mobile.md`](mobile.md) for the mobile-first rules every change follows.
 
 ## Stack
 - Frontend: React 19, Vite 6, Mantine 8, TypeScript

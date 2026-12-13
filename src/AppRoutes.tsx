@@ -5,6 +5,7 @@ import Logo from "./components/Logo";
 import AppearanceToggle from "./components/AppearanceToggle";
 import Sidebar from "./components/Sidebar";
 import MobileNav from "./components/MobileNav";
+import PullToRefresh from "./components/PullToRefresh";
 import AccountMenu from "./components/AccountMenu";
 import HideAmountsButton from "./components/HideAmountsButton";
 import { useCurrentUser } from "./context/UserContext";
@@ -72,6 +73,7 @@ const AppRoutes = () => {
         </AppShell.Footer>
       )}
       <AppShell.Main>
+        {showTabs && <PullToRefresh />}
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<Landing />} />

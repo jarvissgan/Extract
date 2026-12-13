@@ -187,3 +187,66 @@ body {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
 }
+
+/* ---------- Motion ----------
+   Content entering from the side (a new month or tab). With reduced motion it fades in
+   place instead of sliding. */
+@keyframes enter-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.enter-from-right {
+  animation: enter-from-right 220ms ease-out;
+}
+.enter-from-left {
+  animation: enter-from-left 220ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter-from-right,
+  .enter-from-left {
+    animation: fade-in 180ms ease-out;
+  }
+}
+
+/* pull to refresh: the icon spins while loading (not with reduced motion; see PullToRefresh) */
+@keyframes ptr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ptr-spin {
+  animation: ptr-spin 800ms linear infinite;
+}
+@media (max-width: 47.99em) {
+  /* the app's own pull to refresh replaces the browser's (which reloads the whole page), and
+     sideways swipes change month or tab instead of going back a page (the Back buttons and
+     the system back gesture still work) */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+}

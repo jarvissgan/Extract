@@ -115,3 +115,81 @@ test("bottom navigation, full-screen add, and a list instead of a table", async 
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();
 });
+
+// swipes need real touch input, which Playwright only sends through the DevTools protocol
+const touchDrag = async (page: Page, from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: string, p?: { x: number; y: number }) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+  await send("touchStart", from);
+  for (let i = 1; i <= 8; i++) {
+    await send("touchMove", { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 });
+    await page.waitForTimeout(16);
+  }
+  await send("touchEnd");
+  await cdp.detach();
+};
+
+const rowCentre = async (page: Page, name: string) => {
+  const row = page.getByTestId("transaction-item").filter({ hasText: name });
+  // clear of the tab bar and any message above it
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  // wait until the list has stopped moving (loading, the page's slide-in)
+  let box = (await row.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const prev = box.y;
+      await page.waitForTimeout(100);
+      box = (await row.boundingBox())!;
+      return Math.abs(box.y - prev);
+    })
+    .toBeLessThan(1);
+  return { y: box.y + box.height / 2, width: box.width };
+};
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`gestures work with ${reducedMotion === "reduce" ? "reduced" : "normal"} motion`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await devLogin(page, `swipe-${reducedMotion}-${Date.now()}@e2e.local`);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/home\//);
+
+    const dialog = page.getByRole("dialog", { name: "Add transaction" });
+    await nav(page).getByRole("button", { name: "Add transaction" }).click();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Bubble tea");
+    await dialog.getByLabel("Amount").fill("4.2");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    // the welcome and "Added" messages would sit over the list
+    for (const close of await page.locator(".mantine-Notification-closeButton").all()) await close.click();
+    await nav(page).getByRole("link", { name: "Transactions" }).click();
+    const row = page.getByTestId("transaction-item").filter({ hasText: "Bubble tea" });
+    await expect(row).toBeVisible();
+
+    // swipe right: add it again, prefilled
+    let { y, width } = await rowCentre(page, "Bubble tea");
+    await touchDrag(page, { x: width * 0.3, y }, { x: width - 10, y });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Bubble tea");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    // swipe left: delete, with undo
+    ({ y, width } = await rowCentre(page, "Bubble tea"));
+    await touchDrag(page, { x: width - 10, y }, { x: 20, y });
+    await expect(row).toHaveCount(0);
+    await page.getByRole("alert").filter({ hasText: "Deleted Bubble tea" }).getByRole("button", { name: "Undo" }).click();
+    await expect(row).toBeVisible();
+
+    // swipe sideways on the page: previous month, then back
+    await touchDrag(page, { x: 60, y: 300 }, { x: width - 20, y: 305 });
+    await expect(page).toHaveURL(/month=\d{4}-\d{2}/);
+    const previous = new URL(page.url()).searchParams.get("month");
+    // let the first flick's momentum settle, or the emulated touch drops the next one
+    await page.waitForTimeout(500);
+    await touchDrag(page, { x: width - 20, y: 300 }, { x: 60, y: 305 });
+    await expect(page).not.toHaveURL(new RegExp(`month=${previous}`));
+    await expect(row).toBeVisible();
+  });
+}

@@ -18,13 +18,19 @@ Most use is on phones. Treat 390px wide as the main layout and widen from there.
   stacked layout; `Table.ScrollContainer` is for desktop only.
 - **Change structure only with `useIsMobile()`** (`src/hooks/useIsMobile.ts`, below the `sm`
   breakpoint). For styling, prefer responsive props and CSS.
-- **Dialogs:** `fullScreen={isMobile}` with `transitionProps={{ transition: isMobile ? "slide-up" : "pop" }}`
-  for forms; date pickers use `dropdownType={isMobile ? "modal" : "popover"}`; hide number
+- **Dialogs:** `fullScreen={isMobile}` with `transitionProps={motion.sheet}` (`useMotion()`) for forms; date pickers use `dropdownType={isMobile ? "modal" : "popover"}`; hide number
   input up/down controls on phones (`hideControls={isMobile}`).
 - **Tap targets at least 44px** tall; put the main action within thumb reach.
 - **Inputs stay at 16px+ on phones** (global CSS in `src/index.css`) so iOS doesn't zoom.
 - **Navigation:** phones use the bottom tab bar (`MobileNav`) and the header account menu
   (`AccountMenu`); the sidebar is desktop only. New top-level pages need a place in both.
+- **Gestures are shortcuts, never the only way:** every swipe has a button too (delete, add again,
+  month arrows, tabs). Rows use `SwipeRow`; page-wide sideways swipes use `usePageSwipe`, which
+  skips `[data-swipe-row]`, `[data-no-page-swipe]`, form fields, charts and sliders. Mark anything
+  else that scrolls or drags sideways with `data-no-page-swipe`.
+- **Every animation has a reduced-motion version:** with `prefers-reduced-motion`, nothing slides,
+  spins or follows the finger; use a short fade instead (`useMotion().reduced`, the `fade-in` CSS
+  fallback in `src/index.css`). Mantine overlays already fade then (`Appearance.tsx`).
 - **Keyboard shortcuts are a desktop bonus,** never the only way to do something.
 - **Messages (toasts) sit above the tab bar** on phones, never over it, the + button or the header.
 - **Header on phones:** the eye button and the account menu; Light / Dark / A mode live in the

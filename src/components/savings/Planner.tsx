@@ -23,6 +23,7 @@ import { notifications } from "@mantine/notifications";
 import { IconCheck, IconDots, IconPencil, IconPlus, IconShoppingBag, IconTrash } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import api from "../../lib/api";
+import { REFRESH_EVENT } from "../../lib/events";
 import type { PlannedPurchase, SavingsGoal } from "../../lib/types";
 import { useCurrentUser } from "../../context/UserContext";
 import { useIsMobile } from "../../hooks/useIsMobile";
@@ -312,6 +313,12 @@ const Planner = ({
   }, []);
   useEffect(() => {
     load();
+  }, [load]);
+  // pull to refresh
+  useEffect(() => {
+    const reload = () => load();
+    window.addEventListener(REFRESH_EVENT, reload);
+    return () => window.removeEventListener(REFRESH_EVENT, reload);
   }, [load]);
 
   const results = useMemo(

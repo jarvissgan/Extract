@@ -42,12 +42,15 @@ import {
 import dayjs from "dayjs";
 import { useSearchParams } from "react-router";
 import api from "../lib/api";
+import { REFRESH_EVENT } from "../lib/events";
 import { celebrate } from "../lib/celebrate";
 import { formatDate } from "../lib/transactions";
 import type { GoalPrefill, SavingsEntry, SavingsGoal } from "../lib/types";
 import Figures, { Figure } from "../components/Figures";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSavingsAdvice } from "../hooks/useSavingsAdvice";
+import { slideClass, usePageSwipe } from "../hooks/usePageSwipe";
+import { useMotion } from "../hooks/useMotion";
 import Planner from "../components/savings/Planner";
 import Ideas from "../components/savings/Ideas";
 import { HoneyPot, PoohBear } from "../components/Pooh";
@@ -85,6 +88,7 @@ const GoalModal = ({
 }) => {
   const theme = useMantineTheme();
   const isMobile = useIsMobile();
+  const motion = useMotion();
   const { currencySymbol } = useCurrentUser();
   const [name, setName] = useState("");
   const [target, setTarget] = useState<number | string>("");
@@ -132,7 +136,7 @@ const GoalModal = ({
       title={goal ? "Edit goal" : "New savings goal"}
       centered
       fullScreen={isMobile}
-      transitionProps={{ transition: isMobile ? "slide-up" : "pop" }}
+      transitionProps={motion.sheet}
     >
       <form onSubmit={submit} noValidate>
         <Stack>
@@ -576,6 +580,17 @@ const Savings = () => {
   const [params, setParams] = useSearchParams();
   const tab = ["goals", "planner", "ideas"].includes(params.get("tab") ?? "") ? params.get("tab")! : "goals";
   const setTab = (v: string | null) => v && setParams(v === "goals" ? {} : { tab: v }, { replace: true });
+  // swipe sideways between the tabs; the new one slides in from that side
+  const TAB_ORDER = ["goals", "planner", "ideas"];
+  const [moved, setMoved] = useState<{ tab: string; direction: "next" | "prev" | null }>({ tab, direction: null });
+  if (moved.tab !== tab) {
+    setMoved({ tab, direction: TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(moved.tab) ? "next" : "prev" });
+  }
+  const tabIndex = TAB_ORDER.indexOf(tab);
+  const swipe = usePageSwipe({
+    onNext: tabIndex < TAB_ORDER.length - 1 ? () => setTab(TAB_ORDER[tabIndex + 1]) : undefined,
+    onPrev: tabIndex > 0 ? () => setTab(TAB_ORDER[tabIndex - 1]) : undefined,
+  });
 
   const load = useCallback(async () => {
     try {
@@ -589,6 +604,12 @@ const Savings = () => {
 
   useEffect(() => {
     load();
+  }, [load]);
+  // pull to refresh
+  useEffect(() => {
+    const reload = () => load();
+    window.addEventListener(REFRESH_EVENT, reload);
+    return () => window.removeEventListener(REFRESH_EVENT, reload);
   }, [load]);
 
   const onEntry = (updated: SavingsGoal, reached: boolean) => {
@@ -623,7 +644,7 @@ const Savings = () => {
   };
 
   return (
-    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md">
+    <Stack p={{ base: "sm", sm: "md", lg: "lg" }} gap="md" {...swipe}>
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={2}>Savings</Title>
@@ -652,6 +673,7 @@ const Savings = () => {
         </Tabs.List>
       </Tabs>
 
+      <Stack gap="md" key={tab} className={slideClass(moved.direction)}>
       {tab === "planner" ? (
         <Planner goals={goals ?? []} advice={advice} onGoalsChanged={load} />
       ) : tab === "ideas" ? (
@@ -729,6 +751,7 @@ const Savings = () => {
           </SimpleGrid>
         </>
       )}
+      </Stack>
 
       <GoalModal
         opened={goalModalOpen}
