@@ -88,6 +88,13 @@ export const ruleSchema = z.object({
   category: categoryKey,
 });
 
+// "leave out anything whose name contains <pattern>": transfers between your own accounts,
+// money you pay for someone and get back... still listed, but not counted in any total
+export const ignoreRuleSchema = z.object({
+  pattern: z.string().trim().min(2, "Use at least 2 characters").max(60),
+});
+export const MAX_IGNORE_RULES = 100;
+
 const budgetAmount = z.number().min(0).max(1_000_000_000);
 
 export const preferencesSchema = z.object({
@@ -99,6 +106,7 @@ export const preferencesSchema = z.object({
     })
     .default({ categories: {} }),
   rules: z.array(ruleSchema).max(MAX_RULES, `At most ${MAX_RULES} rules`).default([]),
+  ignore: z.array(ignoreRuleSchema).max(MAX_IGNORE_RULES, `At most ${MAX_IGNORE_RULES} ignored names`).default([]),
   notifications: z.object({ email: z.boolean().default(false) }).default({ email: false }),
   currency: z.enum(CURRENCIES).default("USD"),
   // hide_amounts: start each visit with amounts concealed (the eye button in the header
@@ -175,6 +183,12 @@ export const savingsEntrySchema = z.object({
   note: z.string().trim().max(255).default(""),
   entry_date: isoDateTime.optional(),
 });
+
+// True when a transaction name matches one of the user's ignore rules (case-insensitive).
+export const isIgnored = (name, ignore) => {
+  const lower = String(name || "").toLowerCase();
+  return (ignore || []).some((r) => r.pattern && lower.includes(r.pattern.toLowerCase()));
+};
 
 // Category for a transaction name from the user's rules, or null.
 export const categoryFromRules = (name, rules) => {

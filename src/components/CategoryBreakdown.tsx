@@ -1,4 +1,5 @@
-import { Box, Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Box, Button, Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useCurrentUser } from "../context/UserContext";
 import type { Transaction } from "../lib/types";
 import { expensesOf, sumAmounts } from "../lib/transactions";
@@ -19,6 +20,10 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
     .filter((r) => r.spent > 0 || r.budget)
     .sort((a, b) => b.spent - a.spent);
   const biggest = Math.max(...rows.map((r) => r.spent), 1);
+  // the biggest few, so the card stays short; the rest are a tap away
+  const [showAll, setShowAll] = useState(false);
+  const limit = compact ? Infinity : 4;
+  const shown = showAll || rows.length <= limit + 1 ? rows : rows.slice(0, limit);
 
   return (
     <Card padding="md">
@@ -29,7 +34,7 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
         <Text c="dimmed">Nothing spent yet this month. Add a transaction and it shows up here by category.</Text>
       ) : (
         <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="xl" verticalSpacing="sm">
-          {rows.map((r) => {
+          {shown.map((r) => {
             const percent = r.budget ? (r.spent / r.budget) * 100 : (r.spent / biggest) * 100;
             const barColor = !r.budget
               ? `var(--mantine-color-${r.color.replace(".", "-")})`
@@ -67,6 +72,11 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
             );
           })}
         </SimpleGrid>
+      )}
+      {rows.length > limit + 1 && (
+        <Button variant="subtle" size="sm" mt={4} ml={-12} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? "Show less" : `Show ${rows.length - limit} more`}
+        </Button>
       )}
     </Card>
   );

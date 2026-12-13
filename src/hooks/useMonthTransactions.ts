@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useLocation, useSearchParams } from "react-router";
 import api from "../lib/api";
@@ -41,8 +41,10 @@ export const useSelectedMonth = () => {
 
 // Loads the signed-in user's transactions between two local-time instants.
 export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
-  const { sqid, transactionsVersion } = useCurrentUser();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const { sqid, transactionsVersion, ignoreRules } = useCurrentUser();
+  const [rows, setRows] = useState<TransactionRow[]>([]);
+  // ignore rules apply straight away, without refetching
+  const transactions: Transaction[] = useMemo(() => rows.map((r) => toTransaction(r, ignoreRules)), [rows, ignoreRules]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -64,7 +66,7 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
       .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params: { startDate, endDate } })
       .then((res) => {
         if (cancelled) return;
-        setTransactions(res.data.map(toTransaction));
+        setRows(res.data);
         shownRange.current = range;
       })
       .catch((err) => {

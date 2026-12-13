@@ -15,6 +15,7 @@ import {
   SimpleGrid,
   Select,
   Stack,
+  Switch,
   Text,
   Textarea,
   TextInput,
@@ -26,13 +27,14 @@ import { notifications } from "@mantine/notifications";
 import { IconArrowLeft, IconCopy, IconRepeat, IconTrash } from "@tabler/icons-react";
 import { useTransactionEntry } from "../context/TransactionEntry";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useSaveAccount } from "../hooks/useSaveAccount";
 import dayjs from "dayjs";
 import api, { errorStatus } from "../lib/api";
 import { findCategory, formatDateTime, toTransaction } from "../lib/transactions";
 import { useRangeTransactions } from "../hooks/useMonthTransactions";
 import type { Transaction, TransactionRow, TransactionType } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
-import { categoryFromRules, fieldErrors, transactionSchema, userSchema } from "../../shared/schemas.js";
+import { categoryFromRules, fieldErrors, isIgnored, transactionSchema, userSchema } from "../../shared/schemas.js";
 import { parseJson } from "../lib/types";
 
 const errorMessage = (error: unknown) => {
@@ -161,7 +163,9 @@ const TransactionDetail = () => {
     refreshUser,
     hideAmounts,
     formatMoney,
+    ignoreRules,
   } = useCurrentUser();
+  const saveAccount = useSaveAccount();
   const navigate = useNavigate();
   const { openAdd } = useTransactionEntry();
   const isMobile = useIsMobile();
@@ -211,6 +215,21 @@ const TransactionDetail = () => {
       cancelled = true;
     };
   }, [transaction_uuid]);
+
+  // ignore rules (Settings → Categories) that match this name
+  const ignored = isIgnored(name, ignoreRules);
+  const toggleIgnored = async () => {
+    const lower = name.trim().toLowerCase();
+    const next = ignored
+      ? ignoreRules.filter((r) => !lower.includes(r.pattern.toLowerCase()))
+      : [...ignoreRules, { pattern: lower.slice(0, 60) }];
+    if (await saveAccount({ preferences: { ignore: next } })) {
+      notifications.show({
+        message: ignored ? `“${name}” counts in totals again.` : `“${name}” is left out of totals from now on.`,
+        color: "green",
+      });
+    }
+  };
 
   const cancelEdit = () => {
     if (original) fillForm(original);
@@ -482,6 +501,18 @@ const TransactionDetail = () => {
                   error={errors["transaction_details.transaction_note"]}
                   onChange={(e) => setNote(e.currentTarget.value)}
                 />
+                {!editing && (
+                  <Switch
+                    label="Leave out of totals every month"
+                    description={
+                      ignored
+                        ? "Transactions with this name aren't counted in spending, income, budgets or reports."
+                        : "For transfers between your own accounts, or money you get paid back."
+                    }
+                    checked={ignored}
+                    onChange={toggleIgnored}
+                  />
+                )}
                 {editing && (
                   <Group justify="flex-end" grow={isMobile}>
                     <Button variant="default" onClick={cancelEdit}>

@@ -35,7 +35,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
         <Text c="dimmed" fw={500}>
           Spent in {month.format("MMMM")}
         </Text>
-        <Text className="amount" fz={{ base: 40, sm: 52 }} fw={700} mt={4}>
+        <Text className="amount" fz={{ base: 34, sm: 52 }} fw={700} mt={4}>
           {formatMoney(spent)}
         </Text>
         <Text mt="sm" c="dimmed">
@@ -83,7 +83,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
           </Text>
           <Text
             className="amount"
-            fz={{ base: 40, sm: 52 }}
+            fz={{ base: 34, sm: 52 }}
             fw={700}
             c={left < 0 ? "red" : undefined}
             data-testid="left-to-spend"

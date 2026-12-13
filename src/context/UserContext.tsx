@@ -10,7 +10,14 @@ import {
 import { useAuth0 } from "@auth0/auth0-react";
 import api, { setAccessTokenGetter } from "../lib/api";
 import { currencySymbol, makeMoneyFormatter } from "../lib/transactions";
-import { parseJson, type CategoryOption, type CategoryRule, type UserPreferences, type UserRow } from "../lib/types";
+import {
+  parseJson,
+  type CategoryOption,
+  type CategoryRule,
+  type IgnoreRule,
+  type UserPreferences,
+  type UserRow,
+} from "../lib/types";
 import { userCategories } from "../../shared/schemas.js";
 
 // sessionExpired: the login needs renewing (Auth0 couldn't issue a token, or the API rejected it)
@@ -35,6 +42,8 @@ interface UserContextValue {
   monthlyBudget: number | null;
   categoryBudgets: Record<string, number>;
   rules: CategoryRule[];
+  // names left out of every total (Settings → Categories → Ignored transactions)
+  ignoreRules: IgnoreRule[];
   categories: CategoryOption[];
   currency: string;
   currencySymbol: string;
@@ -132,6 +141,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
       rules: (preferences.rules ?? []).filter((r) =>
         userCategories(preferences).some((c: CategoryOption) => c.value === r.category)
       ),
+      ignoreRules: preferences.ignore ?? [],
       categories: userCategories(preferences),
       currency,
       currencySymbol: symbol,

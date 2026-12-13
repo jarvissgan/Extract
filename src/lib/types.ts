@@ -37,6 +37,8 @@ export interface Transaction {
   createdAt: string;
   updatedAt: string | null;
   recurring: boolean;
+  // matches an ignore rule in Settings: listed, but left out of every total
+  ignored: boolean;
   // only the day is known; don't show a time
   dateOnly: boolean;
 }
@@ -46,9 +48,14 @@ export interface CategoryRule {
   category: string;
 }
 
+export interface IgnoreRule {
+  pattern: string;
+}
+
 export interface UserPreferences {
   budgets?: { monthly?: number | ""; categories?: Record<string, number> };
   rules?: CategoryRule[];
+  ignore?: IgnoreRule[];
   notifications?: { email?: boolean };
   currency?: string;
   categories?: CategoryOption[];

@@ -7,7 +7,6 @@ import {
   Group,
   Loader,
   SegmentedControl,
-  SimpleGrid,
   Stack,
   Table,
   Text,
@@ -15,7 +14,7 @@ import {
 } from "@mantine/core";
 import { BarChart } from "@mantine/charts";
 import dayjs from "dayjs";
-import { IconPigMoney, IconReceipt2, IconWallet } from "@tabler/icons-react";
+import Figures, { Figure } from "../components/Figures";
 import StatCard from "../components/StatCard";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useCurrentUser } from "../context/UserContext";
@@ -106,34 +105,20 @@ const Reports = () => {
         <Text c="red">Unable to load transactions. Please try again later.</Text>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-            <StatCard label={`Spent in ${count} months`} icon={<IconReceipt2 size={20} />}>
-              <Title order={2}>{formatMoney(spent)}</Title>
-              <Text size="sm" c="dimmed">
-                {formatMoney(spent / count)} per month on average
-              </Text>
-            </StatCard>
-            <StatCard label="Income" icon={<IconWallet size={20} />} color="teal">
-              <Title order={2} c="teal">
-                +{formatMoney(income)}
-              </Title>
-              <Text size="sm" c="dimmed">
-                {formatMoney(income / count)} per month on average
-              </Text>
-            </StatCard>
-            <StatCard label="Net saved" icon={<IconPigMoney size={20} />} color="pink">
-              <Title order={2} c={net < 0 ? "red" : undefined}>
-                {formatMoney(net)}
-              </Title>
-              <Text size="sm" c="dimmed">
-                {savingsRate === null ? "No income recorded" : `${Math.round(savingsRate)}% of income`}
-              </Text>
-            </StatCard>
-          </SimpleGrid>
+          <Figures>
+            <Figure label={`Spent in ${count} months`} value={formatMoney(spent)} note={`${formatMoney(spent / count)} a month`} />
+            <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" note={`${formatMoney(income / count)} a month`} />
+            <Figure
+              label="Net saved"
+              value={formatMoney(net)}
+              color={net < 0 ? "red" : undefined}
+              note={savingsRate === null ? "No income" : `${Math.round(savingsRate)}% of income`}
+            />
+          </Figures>
 
           <StatCard label="Income vs spending">
             <BarChart
-              h={260}
+              h={isMobile ? 200 : 260}
               data={data.byMonth}
               dataKey="month"
               series={[
@@ -148,7 +133,7 @@ const Reports = () => {
           {usedCategories.length > 0 && (
             <StatCard label="Spending by category">
               <BarChart
-                h={300}
+                h={isMobile ? 220 : 300}
                 data={data.byMonth}
                 dataKey="month"
                 type="stacked"

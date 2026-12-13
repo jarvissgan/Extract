@@ -19,6 +19,22 @@ const GOAL_SELECT = `
 const findGoal = async (uuid, userId) =>
   (await query(`${GOAL_SELECT} AND g.goal_uuid = ? GROUP BY g.goal_uuid`, [userId, uuid]))[0];
 
+// After an entry is changed or removed: the goal counts as reached only while the total meets the target.
+const syncReached = async (uuid, userId) => {
+  const goal = await findGoal(uuid, userId);
+  if (!goal) return goal;
+  const met = Number(goal.saved) >= Number(goal.target_amount);
+  if (met !== !!goal.reached_timestamp) {
+    await query("UPDATE savings_goal SET reached_timestamp = ? WHERE goal_uuid = ? AND user_id = ?", [
+      met ? new Date() : null,
+      uuid,
+      userId,
+    ]);
+    return findGoal(uuid, userId);
+  }
+  return goal;
+};
+
 // All goals with how much has been saved towards each; unfinished first.
 savingsRouter.get(
   "/savings",
@@ -125,6 +141,35 @@ savingsRouter.post(
   })
 );
 
+// Corrects an entry: its direction, amount, note or date.
+savingsRouter.put(
+  "/savings/:uuid/entries/:entry",
+  asyncRoute(async (req, res) => {
+    const { user_id } = req.currentUser;
+    const goal = await findGoal(req.params.uuid, user_id);
+    if (!goal) return res.status(404).json({ message: "Savings goal not found." });
+    const [entry] = await query("SELECT amount FROM savings_entry WHERE entry_uuid = ? AND goal_uuid = ? AND user_id = ?", [
+      req.params.entry,
+      req.params.uuid,
+      user_id,
+    ]);
+    if (!entry) return res.status(404).json({ message: "Entry not found." });
+    const body = parseOr400(savingsEntrySchema, req.body, res);
+    if (!body) return;
+
+    const amount = body.kind === "withdraw" ? -body.amount : body.amount;
+    if (Number(goal.saved) - Number(entry.amount) + amount < 0) {
+      return res.status(400).json({ error: "That would take out more than you've saved." });
+    }
+    await query(
+      `UPDATE savings_entry SET amount = ?, note = ?${body.entry_date ? ", created_timestamp = ?" : ""}
+       WHERE entry_uuid = ? AND goal_uuid = ? AND user_id = ?`,
+      [amount, body.note || null, ...(body.entry_date ? [new Date(body.entry_date)] : []), req.params.entry, req.params.uuid, user_id]
+    );
+    res.json({ goal: await syncReached(req.params.uuid, user_id) });
+  })
+);
+
 savingsRouter.delete(
   "/savings/:uuid/entries/:entry",
   asyncRoute(async (req, res) => {
@@ -134,7 +179,7 @@ savingsRouter.delete(
       req.currentUser.user_id,
     ]);
     if (!result.affectedRows) return res.status(404).json({ message: "Entry not found." });
-    res.json({ goal: await findGoal(req.params.uuid, req.currentUser.user_id) });
+    res.json({ goal: await syncReached(req.params.uuid, req.currentUser.user_id) });
   })
 );
 

@@ -546,3 +546,22 @@ test("the eye button conceals amounts, and Settings sets whether they start hidd
   await expect(newVisit.getByRole("button", { name: "Show amounts" })).toBeVisible();
   await expect(newVisit.getByText(/\$1,500\.00/)).toHaveCount(0);
 });
+
+test("a name can be left out of totals every month, and counted again from Settings", async ({ page }) => {
+  await signUp(page, "ignore", "100");
+  await addTransaction(page, "Groceries", "40");
+  await addTransaction(page, "Transfer to savings", "50");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$10.00");
+
+  await page.getByRole("link", { name: /Transfer to savings/ }).first().click();
+  await page.getByText("Leave out of totals every month").click();
+  await expect(page.getByText("is left out of totals from now on")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$60.00");
+  await expect(page.getByLabel("Ignored in totals")).toBeVisible();
+
+  await page.goto("/settings?tab=categories");
+  await page.getByRole("button", { name: "Stop ignoring transfer to savings" }).click();
+  await page.getByText("Home", { exact: true }).first().click();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$10.00");
+});

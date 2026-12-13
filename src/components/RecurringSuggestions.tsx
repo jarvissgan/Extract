@@ -36,7 +36,7 @@ interface Suggestion {
 // Transactions from the last few months that look like monthly bills, subscriptions or
 // salary, with a button to make each one recurring. Shows nothing when there are none.
 const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => void; withCard?: boolean }) => {
-  const { sqid, transactionsVersion, categories, formatMoney, notifyTransactionsChanged } = useCurrentUser();
+  const { sqid, transactionsVersion, categories, ignoreRules, formatMoney, notifyTransactionsChanged } = useCurrentUser();
   const [rows, setRows] = useState<TransactionRow[]>([]);
   const [rules, setRules] = useState<RecurringRule[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -77,11 +77,15 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
   const suggestions: Suggestion[] = useMemo(
     () =>
       findRecurring(
-        rows.map(toTransaction).map((t) => ({ ...t, date: t.createdAt })),
+        rows
+          .map((r) => toTransaction(r, ignoreRules))
+          // e.g. a monthly transfer to your own savings account: ignored on purpose
+          .filter((t) => !t.ignored)
+          .map((t) => ({ ...t, date: t.createdAt })),
         rules,
         { dismissed }
       ),
-    [rows, rules, dismissed]
+    [rows, rules, dismissed, ignoreRules]
   );
 
   const dismiss = useCallback(

@@ -1,10 +1,11 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { Card, Center, Grid, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Center, Grid, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useMediaQuery } from "@mantine/hooks";
 import BudgetPace from "../components/BudgetPace";
 import CategoryBreakdown from "../components/CategoryBreakdown";
+import Figures, { Figure } from "../components/Figures";
 import MonthHeader from "../components/MonthHeader";
 import QuickAddBar from "../components/QuickAddBar";
 import RecurringSuggestions from "../components/RecurringSuggestions";
@@ -14,18 +15,6 @@ import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransac
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 
 // One figure in the totals row under the budget.
-const Figure = ({ label, value, color, note }: { label: string; value: string; color?: string; note?: React.ReactNode }) => (
-  <Stack gap={4}>
-    <Text size="sm" c="dimmed" fw={500}>
-      {label}
-    </Text>
-    <Text className="amount" fz={{ base: 20, sm: 26 }} fw={700} c={color}>
-      {value}
-    </Text>
-    {note}
-  </Stack>
-);
-
 // Home: the budget answer first, then adding a transaction, the month's totals, where the
 // money went, and the transactions themselves.
 const Home = () => {
@@ -72,8 +61,7 @@ const Home = () => {
               <BudgetPace month={month} spent={spent} overCategories={overCategories} />
               <QuickAddBar />
 
-              <Card padding="md">
-                <SimpleGrid cols={3} spacing={{ base: "sm", sm: "xl" }}>
+              <Figures>
                   <Figure
                     label="Spent"
                     value={formatMoney(spent)}
@@ -94,8 +82,7 @@ const Home = () => {
                   />
                   <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" />
                   <Figure label="Net" value={`${net < 0 ? "" : "+"}${formatMoney(net)}`} color={net < 0 ? "red" : undefined} />
-                </SimpleGrid>
-              </Card>
+              </Figures>
 
               {!wide && isCurrentMonth && <RecurringSuggestions />}
               {!wide && <CategoryBreakdown transactions={transactions} />}

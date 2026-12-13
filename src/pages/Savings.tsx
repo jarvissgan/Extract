@@ -32,7 +32,6 @@ import {
   IconPencil,
   IconPigMoney,
   IconPlus,
-  IconTarget,
   IconTrash,
   IconTrophy,
 } from "@tabler/icons-react";
@@ -41,7 +40,7 @@ import api from "../lib/api";
 import { celebrate } from "../lib/celebrate";
 import { formatDate } from "../lib/transactions";
 import type { SavingsEntry, SavingsGoal } from "../lib/types";
-import StatCard from "../components/StatCard";
+import Figures, { Figure } from "../components/Figures";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { HoneyPot, PoohBear } from "../components/Pooh";
 import { useCurrentUser } from "../context/UserContext";
@@ -380,24 +379,29 @@ const GoalCard = ({
   const percent = percentOf(goal);
   const reached = !!goal.reached_timestamp;
   const paceText = !reached ? pace(goal, formatMoney) : null;
+  // two goals side by side on a phone, so everything is a size smaller there
+  const isMobile = useIsMobile();
 
   return (
-    <Card padding="md" aria-label={`Savings goal ${goal.name}`}>
+    <Card padding={isMobile ? "sm" : "md"} aria-label={`Savings goal ${goal.name}`}>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-          <ThemeIcon variant="light" color={goal.color} size={44} radius="md">
+        <Group gap={isMobile ? 8 : "sm"} wrap="nowrap" style={{ minWidth: 0 }}>
+          <ThemeIcon variant="light" color={goal.color} size={isMobile ? 32 : 44} radius="md" visibleFrom="xs">
             <span style={{ fontSize: 22 }}>{goal.emoji ?? "🎯"}</span>
           </ThemeIcon>
           <div style={{ minWidth: 0 }}>
             <Text fw={700} truncate>
+              <Text span hiddenFrom="xs" inherit>
+                {goal.emoji ?? "🎯"}{" "}
+              </Text>
               {goal.name}
             </Text>
             {reached ? (
-              <Badge color={goal.color} variant="light" leftSection={<IconTrophy size={12} />}>
-                Reached {formatDate(goal.reached_timestamp)}
+              <Badge color={goal.color} variant="light" leftSection={<IconTrophy size={12} />} maw="100%">
+                {isMobile ? "Reached" : `Reached ${formatDate(goal.reached_timestamp)}`}
               </Badge>
             ) : (
-              <Text size="xs" c="dimmed">
+              <Text size="xs" c="dimmed" truncate>
                 {goal.target_date ? `By ${formatDate(goal.target_date)}` : "No deadline"}
               </Text>
             )}
@@ -405,7 +409,7 @@ const GoalCard = ({
         </Group>
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label={`More options for ${goal.name}`}>
+            <ActionIcon variant="subtle" color="gray" size={isMobile ? 36 : "md"} mr={isMobile ? -8 : 0} mt={isMobile ? -6 : 0} aria-label={`More options for ${goal.name}`}>
               <IconDots size={18} />
             </ActionIcon>
           </Menu.Target>
@@ -423,28 +427,28 @@ const GoalCard = ({
         </Menu>
       </Group>
 
-      <Center my="md">
+      <Center my={isMobile ? "xs" : "md"}>
         {appearance === "a" ? (
           <Stack gap={2} align="center">
-            <HoneyPot size={104} fill={percent} title={`${Math.floor(percent)}% full`} />
-            <Text fw={800} fz={22} className="tabular">
+            <HoneyPot size={isMobile ? 72 : 104} fill={percent} title={`${Math.floor(percent)}% full`} />
+            <Text fw={800} fz={isMobile ? 17 : 22} className="tabular">
               {reached ? "Full! 🍯" : `${Math.floor(percent)}%`}
             </Text>
           </Stack>
         ) : (
         <RingProgress
-          size={150}
-          thickness={14}
+          size={isMobile ? 100 : 136}
+          thickness={isMobile ? 10 : 13}
           roundCaps
           sections={[{ value: percent, color: goal.color }]}
           label={
             <Stack gap={0} align="center">
               {reached ? (
-                <Text fz={30} lh={1}>
+                <Text fz={isMobile ? 22 : 30} lh={1}>
                   🎉
                 </Text>
               ) : (
-                <Text fw={800} fz={26} lh={1.1} className="tabular">
+                <Text fw={800} fz={isMobile ? 20 : 26} lh={1.1} className="tabular">
                   {Math.floor(percent)}%
                 </Text>
               )}
@@ -457,23 +461,34 @@ const GoalCard = ({
         )}
       </Center>
 
-      <Text ta="center" fw={700} fz="lg" className="tabular">
+      <Text ta="center" fw={700} fz={isMobile ? "md" : "lg"} className="tabular">
         {formatMoney(Number(goal.saved))}
-        <Text span c="dimmed" fw={500} fz="sm">
-          {" "}
+        {isMobile ? <br /> : " "}
+        <Text span c="dimmed" fw={500} fz={isMobile ? "xs" : "sm"}>
           of {formatMoney(Number(goal.target_amount))}
         </Text>
       </Text>
-      <Text ta="center" size="xs" c="dimmed" mt={4} mih={18}>
+      <Text ta="center" size="xs" c="dimmed" mt={4} mih={18} lineClamp={2}>
         {paceText ??
           (!reached ? `${formatMoney(Number(goal.target_amount) - Number(goal.saved))} to go` : "Keep it up!")}
       </Text>
 
-      <Group grow mt="md">
-        <Button color={goal.color} leftSection={<IconPlus size={16} />} onClick={onAdd}>
-          Add money
+      <Group grow mt={isMobile ? "xs" : "md"} gap={isMobile ? 6 : "sm"} wrap="nowrap">
+        <Button
+          color={goal.color}
+          leftSection={isMobile ? undefined : <IconPlus size={16} />}
+          px={isMobile ? 4 : undefined}
+          onClick={onAdd}
+          aria-label={`Add money to ${goal.name}`}
+        >
+          {isMobile ? "Add" : "Add money"}
         </Button>
-        <Button variant="default" onClick={onWithdraw} disabled={Number(goal.saved) <= 0}>
+        <Button
+          variant="default"
+          px={isMobile ? 4 : undefined}
+          onClick={onWithdraw}
+          disabled={Number(goal.saved) <= 0}
+        >
           Take out
         </Button>
       </Group>
@@ -577,34 +592,25 @@ const Savings = () => {
         </Card>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-            <StatCard label="Total saved" icon={<IconPigMoney size={20} />}>
-              <Title order={2} className="tabular">
-                {formatMoney(totalSaved)}
-              </Title>
-              <Text size="sm" c="dimmed">
-                across {goals.length} goal{goals.length === 1 ? "" : "s"}
-              </Text>
-            </StatCard>
-            <StatCard label="Overall progress" icon={<IconTarget size={20} />}>
-              <Title order={2} className="tabular">
-                {totalTarget > 0 ? Math.floor(Math.min(100, (totalSaved / totalTarget) * 100)) : 0}%
-              </Title>
-              <Text size="sm" c="dimmed">
-                of {formatMoney(totalTarget)} in targets
-              </Text>
-            </StatCard>
-            <StatCard label="Goals reached" icon={<IconTrophy size={20} />}>
-              <Title order={2}>
-                {reachedCount} / {goals.length}
-              </Title>
-              <Text size="sm" c="dimmed">
-                {reachedCount ? "Nice work 🎉" : "Your first one is coming"}
-              </Text>
-            </StatCard>
-          </SimpleGrid>
+          <Figures>
+            <Figure
+              label="Saved"
+              value={formatMoney(totalSaved)}
+              note={`across ${goals.length} goal${goals.length === 1 ? "" : "s"}`}
+            />
+            <Figure
+              label="Progress"
+              value={`${totalTarget > 0 ? Math.floor(Math.min(100, (totalSaved / totalTarget) * 100)) : 0}%`}
+              note={`of ${formatMoney(totalTarget)}`}
+            />
+            <Figure
+              label="Reached"
+              value={`${reachedCount} / ${goals.length}`}
+              note={reachedCount ? "Nice work 🎉" : "First one's coming"}
+            />
+          </Figures>
 
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
+          <SimpleGrid cols={{ base: 2, md: 3, xl: 4 }} spacing={{ base: "xs", sm: "md" }}>
             {goals.map((g) => (
               <GoalCard
                 key={g.goal_uuid}

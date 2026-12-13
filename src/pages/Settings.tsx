@@ -43,21 +43,22 @@ import { APPEARANCES, useAppearance, type Appearance } from "../theme/Appearance
 import dayjs from "dayjs";
 import api from "../lib/api";
 import { findCategory } from "../lib/transactions";
-import { parseJson, type RecurringRule, type TransactionRow, type TransactionType, type UserPreferences } from "../lib/types";
+import { type RecurringRule, type TransactionRow, type TransactionType } from "../lib/types";
 import { downloadFile } from "../lib/csv";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useCurrentUser } from "../context/UserContext";
 import { getRemember, setRemember } from "../auth/remember";
 import RecurringSuggestions from "../components/RecurringSuggestions";
+import { useSaveAccount } from "../hooks/useSaveAccount";
 import { APP_BUILT_AT, APP_VERSION, formatBuiltAt, shortVersion } from "../lib/version";
 import {
   BUILTIN_CATEGORIES,
   CATEGORY_COLORS,
   CURRENCIES,
   fieldErrors,
+  MAX_IGNORE_RULES,
   MAX_RULES,
   recurringSchema,
-  userSchema,
 } from "../../shared/schemas.js";
 
 const Section = ({ title, description, children }: { title: string; description: string; children: React.ReactNode }) => (
@@ -72,34 +73,6 @@ const Section = ({ title, description, children }: { title: string; description:
 
 const slug = (label: string) =>
   label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-
-// Saves the whole account with some preference changes applied.
-const useSaveAccount = () => {
-  const { user, sqid, preferences, refreshUser } = useCurrentUser();
-  return useCallback(
-    async (changes: { username?: string; preferences?: Partial<UserPreferences> }) => {
-      const body = {
-        username: changes.username ?? user?.username,
-        account_status: parseJson(user?.account_status, { status: "active" }),
-        preference_json: { ...preferences, ...changes.preferences },
-      };
-      const parsed = userSchema.safeParse(body);
-      if (!parsed.success) {
-        notifications.show({ title: "Couldn't save", message: parsed.error.issues[0]?.message ?? "Check the values and try again.", color: "red" });
-        return false;
-      }
-      try {
-        await api.put(`/user/${sqid}`, parsed.data);
-        await refreshUser();
-        return true;
-      } catch {
-        notifications.show({ title: "Couldn't save", message: "Issues contacting server. Try again later.", color: "red" });
-        return false;
-      }
-    },
-    [user, sqid, preferences, refreshUser]
-  );
-};
 
 const AccountSection = () => {
   const { user, preferences, monthlyBudget, currency, currencySymbol } = useCurrentUser();
@@ -578,6 +551,85 @@ const BudgetsSection = () => {
   );
 };
 
+// Names left out of every total: transfers between your own accounts, money paid for
+// someone else and paid back... The transactions stay in the lists, marked as ignored.
+const IgnoreSection = () => {
+  const { ignoreRules } = useCurrentUser();
+  const save = useSaveAccount();
+  const [pattern, setPattern] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = pattern.trim().toLowerCase();
+    if (clean.length < 2) return;
+    if (ignoreRules.some((r) => r.pattern === clean)) {
+      setError("That's already ignored.");
+      return;
+    }
+    if (await save({ preferences: { ignore: [...ignoreRules, { pattern: clean }] } })) setPattern("");
+  };
+
+  return (
+    <Section
+      title="Ignored transactions"
+      description="Transactions whose name contains one of these are left out of spending, income, budgets and reports every month: transfers between your own accounts, money you pay for others and get back. They still show in your lists, crossed out."
+    >
+      {ignoreRules.length > 0 && (
+        <Group gap="xs" mb="md">
+          {ignoreRules.map((r) => (
+            <Badge
+              key={r.pattern}
+              variant="light"
+              color="gray"
+              size="lg"
+              tt="none"
+              rightSection={
+                <ActionIcon
+                  size="sm"
+                  variant="transparent"
+                  color="gray"
+                  aria-label={`Stop ignoring ${r.pattern}`}
+                  onClick={() => save({ preferences: { ignore: ignoreRules.filter((x) => x.pattern !== r.pattern) } })}
+                >
+                  <IconTrash size={14} />
+                </ActionIcon>
+              }
+            >
+              <Text span ff="monospace" size="sm">
+                {r.pattern}
+              </Text>
+            </Badge>
+          ))}
+        </Group>
+      )}
+      <form onSubmit={add}>
+        <Group align="flex-start" gap="sm">
+          <TextInput
+            label="Ignore names containing"
+            placeholder="e.g. transfer to savings"
+            value={pattern}
+            onChange={(e) => {
+              setPattern(e.currentTarget.value);
+              setError(null);
+            }}
+            error={error}
+            w={{ base: "100%", xs: 260 }}
+          />
+          <Button
+            type="submit"
+            mt={{ base: 0, xs: 25 }}
+            leftSection={<IconPlus size={16} />}
+            disabled={pattern.trim().length < 2 || ignoreRules.length >= MAX_IGNORE_RULES}
+          >
+            Ignore
+          </Button>
+        </Group>
+      </form>
+    </Section>
+  );
+};
+
 const RulesSection = () => {
   const { categories, rules } = useCurrentUser();
   const save = useSaveAccount();
@@ -834,7 +886,7 @@ const TABS = [
   { value: "account", label: "Account", Icon: IconUser, content: () => (<><AccountSection /><LoginSection /><PrivacySection /></>) },
   { value: "appearance", label: "Appearance", Icon: IconPalette, content: () => <AppearanceSection /> },
   { value: "budgets", label: "Budgets", Icon: IconTarget, content: () => <BudgetsSection /> },
-  { value: "categories", label: "Categories", Icon: IconTags, content: () => (<><CategoriesSection /><RulesSection /></>) },
+  { value: "categories", label: "Categories", Icon: IconTags, content: () => (<><CategoriesSection /><RulesSection /><IgnoreSection /></>) },
   { value: "recurring", label: "Recurring", Icon: IconRepeat, content: () => <RecurringSection /> },
   { value: "data", label: "Data & about", Icon: IconDatabase, content: () => (<><DataSection /><AboutSection /></>) },
 ] as const;

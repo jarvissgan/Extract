@@ -1,7 +1,9 @@
 import dayjs from "dayjs";
-import { parseJson, type CategoryOption, type Transaction, type TransactionRow } from "./types";
+import { parseJson, type CategoryOption, type IgnoreRule, type Transaction, type TransactionRow } from "./types";
+import { isIgnored } from "../../shared/schemas.js";
 
-export const toTransaction = (row: TransactionRow): Transaction => {
+// ignore: the user's ignore rules (Settings → Categories); matching transactions get `ignored`
+export const toTransaction = (row: TransactionRow, ignore: IgnoreRule[] = []): Transaction => {
   const details = parseJson(row.transaction_details, {});
   return {
     uuid: row.transaction_uuid,
@@ -13,6 +15,7 @@ export const toTransaction = (row: TransactionRow): Transaction => {
     createdAt: row.created_timestamp,
     updatedAt: row.updated_timestamp,
     recurring: !!row.recurring_uuid,
+    ignored: isIgnored(row.transaction_name, ignore),
     // statements imported before date_only existed were saved at exactly 12:00 local time
     dateOnly:
       !!details.date_only ||
@@ -58,5 +61,6 @@ export const formatWhen = (t: { createdAt: string; dateOnly?: boolean }, withYea
 export const formatDate = (value: string | null) => (value ? dayjs(value).format("D MMM YYYY") : "—");
 
 export const sumAmounts = (list: Transaction[]) => list.reduce((sum, t) => sum + t.amount, 0);
-export const expensesOf = (list: Transaction[]) => list.filter((t) => t.type === "expense");
-export const incomeOf = (list: Transaction[]) => list.filter((t) => t.type === "income");
+// ignored transactions never count towards spending or income
+export const expensesOf = (list: Transaction[]) => list.filter((t) => t.type === "expense" && !t.ignored);
+export const incomeOf = (list: Transaction[]) => list.filter((t) => t.type === "income" && !t.ignored);

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Anchor, Badge, Box, Card, Checkbox, ColorSwatch, Divider, Group, NativeSelect, Stack, Table, Text, ThemeIcon, Tooltip, UnstyledButton, useMantineTheme } from "@mantine/core";
-import { IconChevronDown, IconChevronUp, IconReceipt, IconRepeat, IconSelector } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconEyeOff, IconReceipt, IconRepeat, IconSelector } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router";
 import { findCategory, formatWhen } from "../lib/transactions";
 import type { Transaction } from "../lib/types";
@@ -165,8 +165,8 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                   state={fromHere}
                   data-testid="transaction-item"
                   px="md"
-                  py={10}
-                  mih={60}
+                  py={6}
+                  mih={52}
                   style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12 }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -175,6 +175,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                         {t.name}
                       </Text>
                       {t.recurring && <IconRepeat size={14} aria-label="Recurring" style={{ flexShrink: 0 }} />}
+                      {t.ignored && <IconEyeOff size={14} aria-label="Ignored in totals" style={{ flexShrink: 0 }} />}
                     </Group>
                     <Group gap={6} wrap="nowrap">
                       <ColorSwatch color={swatch(category.color)} size={8} withShadow={false} />
@@ -183,7 +184,13 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                       </Text>
                     </Group>
                   </div>
-                  <Text fw={700} c={t.type === "income" ? "teal" : undefined} className="tabular" style={{ flexShrink: 0 }}>
+                  <Text
+                    fw={700}
+                    c={t.ignored ? "dimmed" : t.type === "income" ? "teal" : undefined}
+                    td={t.ignored ? "line-through" : undefined}
+                    className="tabular"
+                    style={{ flexShrink: 0 }}
+                  >
                     {t.type === "income" ? "+" : ""}
                     {formatMoney(t.amount)}
                   </Text>
@@ -245,6 +252,11 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                         <IconRepeat size={14} aria-label="Recurring" />
                       </Tooltip>
                     )}
+                    {t.ignored && (
+                      <Tooltip label="Ignored: left out of totals (Settings → Categories)">
+                        <IconEyeOff size={14} aria-label="Ignored in totals" />
+                      </Tooltip>
+                    )}
                   </Group>
                 </Table.Td>
                 <Table.Td>
@@ -254,7 +266,8 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                 </Table.Td>
                 <Table.Td
                   ta="right"
-                  c={t.type === "income" ? "teal" : undefined}
+                  c={t.ignored ? "dimmed" : t.type === "income" ? "teal" : undefined}
+                  td={t.ignored ? "line-through" : undefined}
                   style={{ fontVariantNumeric: "tabular-nums" }}
                 >
                   {t.type === "income" ? "+" : ""}
