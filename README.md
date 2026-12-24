@@ -4,8 +4,8 @@ Personal expense tracker built with React + Vite, Mantine UI, Auth0, Express and
 
 **Features:**
 - Dashboard: spending, income and net for any month, comparison with last month, overall and per-category budgets with alerts
-- Bills ahead: what's left to spend (in total and per day) after the recurring bills still due this month, a pace that doesn't count rent as overspending, and a "Coming up" list of bills and salary for the next 30 days
-- Transactions: expenses and income, search, filters, sorting, bulk re-categorize and delete, CSV import and export
+- Bills ahead: what's left to spend (in total and per day) after the recurring bills still due this month, a pace that doesn't count rent as overspending, and a "Coming up" list of bills and salary for the next 30 days; tap one to change its price or day
+- Transactions: expenses and income, search in one month or all of them, filters, sorting, bulk re-categorize and delete, CSV import and export
 - Reports: 3/6/12-month income vs spending, spending by category over time, savings rate
 - Categorization rules ("name contains grab → Transport"), offered automatically when you correct a category
 - Custom categories, monthly recurring bills and salary, per-user currency

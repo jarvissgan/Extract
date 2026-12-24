@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card, SimpleGrid, Stack, Text } from "@mantine/core";
+import { breakable } from "../lib/transactions";
 
 // One labelled number inside a <Figures> row.
 export const Figure = ({ label, value, color, note }: { label: string; value: ReactNode; color?: string; note?: ReactNode }) => (
@@ -8,7 +9,7 @@ export const Figure = ({ label, value, color, note }: { label: string; value: Re
       {label}
     </Text>
     <Text className="amount" fz={{ base: 17, xs: 20, sm: 26 }} fw={700} c={color} style={{ overflowWrap: "anywhere" }}>
-      {value}
+      {typeof value === "string" ? breakable(value) : value}
     </Text>
     {typeof note === "string" ? (
       <Text size="xs" c="dimmed">

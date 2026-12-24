@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetOutlook, upcomingFrom } from "../shared/upcoming.js";
+import { billsAmong, budgetOutlook, upcomingFrom } from "../shared/upcoming.js";
 
 const rule = (name, day, extra = {}) => ({
   recurring_uuid: name,
@@ -55,7 +55,8 @@ test("without bills, the budget is spread evenly over the month", () => {
   assert.equal(o.daysLeft, 21);
   assert.equal(budgetOutlook({ budget: 300, spent: 120, today: 10, days: 30 }).status, "behind");
   assert.equal(budgetOutlook({ budget: 300, spent: 240, today: 10, days: 30 }).status, "close");
-  assert.equal(budgetOutlook({ budget: 300, spent: 300, today: 10, days: 30 }).status, "over");
+  assert.equal(budgetOutlook({ budget: 300, spent: 300, today: 10, days: 30 }).status, "close");
+  assert.equal(budgetOutlook({ budget: 300, spent: 301, today: 10, days: 30 }).status, "over");
 });
 
 test("rent on the 1st isn't spending too fast", () => {
@@ -74,8 +75,29 @@ test("bills still to come aren't free to spend", () => {
   assert.equal(short.perDay, 0);
 });
 
+test("bills that take exactly what's left aren't short, whatever the cents", () => {
+  const o = budgetOutlook({ budget: 1000, spent: 858.44, toCome: 141.56, today: 10, days: 30 });
+  assert.equal(o.free, 0);
+  assert.equal(o.status, "close");
+  // the whole budget is spent and a bill is still due
+  assert.equal(budgetOutlook({ budget: 1000, spent: 1000, toCome: 50, today: 10, days: 30 }).status, "short");
+});
+
 test("a past month within budget has nothing left to expect", () => {
   const o = budgetOutlook({ budget: 1000, spent: 700, bills: 400, today: 30, days: 30 });
   assert.equal(o.expected, 1000);
   assert.equal(o.status, "onPace");
+});
+
+test("a bill entered by hand counts as a bill when its rule hasn't added one", () => {
+  const t = (name, amount, recurring = false) => ({ name, amount, recurring });
+  const names = (list) => list.map((b) => `${b.name} ${b.amount}`);
+  const rules = [rule("Rent", 1, { amount: "1200.00" }), rule("Salary", 25, { transaction_type: "income" })];
+  // "Repeat monthly": the first one isn't linked to the rule, which starts next month
+  assert.deepEqual(names(billsAmong([t("rent", 1200), t("Lunch", 12)], rules)), ["rent 1200"]);
+  // only the closest one, and only for a similar amount
+  assert.deepEqual(names(billsAmong([t("Rent", 1250), t("Rent", 1210), t("Rent", 90)], rules)), ["Rent 1210"]);
+  // the rule already added this month's
+  assert.deepEqual(names(billsAmong([t("Rent", 1200, true), t("Rent", 1200)], rules)), ["Rent 1200"]);
+  assert.deepEqual(billsAmong([t("Salary", 10)], rules), []);
 });

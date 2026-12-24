@@ -52,8 +52,8 @@ export const useSelectedMonth = () => {
   return { month, setMonth, direction: moved.direction, swipe };
 };
 
-// Loads the signed-in user's transactions between two local-time instants.
-export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
+// Loads the signed-in user's transactions between two local-time instants, once `enabled`.
+export const useRangeTransactions = (start: Dayjs, end: Dayjs, enabled = true) => {
   const { sqid, transactionsVersion, ignoreRules } = useCurrentUser();
   const [rows, setRows] = useState<TransactionRow[]>([]);
   // ignore rules apply straight away, without refetching
@@ -69,7 +69,7 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
   const shownRange = useRef("");
 
   useEffect(() => {
-    if (!sqid) return;
+    if (!sqid || !enabled) return;
     let cancelled = false;
     const range = `${sqid}|${startDate}|${endDate}`;
     if (shownRange.current !== range) setLoading(true);
@@ -93,7 +93,7 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
     return () => {
       cancelled = true;
     };
-  }, [sqid, startDate, endDate, transactionsVersion]);
+  }, [sqid, startDate, endDate, enabled, transactionsVersion]);
 
   const spent = sumAmounts(expensesOf(transactions));
   const income = sumAmounts(incomeOf(transactions));

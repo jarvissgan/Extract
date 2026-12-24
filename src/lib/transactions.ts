@@ -39,15 +39,20 @@ export const makeMoneyFormatter = (currency: string) => {
   return (value: number) => format.format(value);
 };
 
-// "$1.2k", "$800": for chart axes, where there's little room
-export const compactMoney = (value: number, formatMoney: (value: number) => string, hidden = false) =>
-  hidden
-    ? formatMoney(value)
-    : Math.abs(value) >= 1000
-      ? `${formatMoney(value / 1000)
-          .replace(/\.00$/, "")
-          .replace(/(\.\d)0$/, "$1")}k`
-      : formatMoney(value).replace(/\.00$/, "");
+// "$1.2k", "$800": for chart axes, where there's little room. Uses the short symbol, so
+// SGD shows as "$" here ("SGD 1.2k" doesn't fit on a phone); tooltips have the full amount.
+export const compactMoney = (value: number, currency: string, hidden = false) => {
+  if (hidden) return "••••";
+  const options = { style: "currency", currencyDisplay: "narrowSymbol", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 } as const;
+  try {
+    return new Intl.NumberFormat("en-US", { ...options, currency }).format(value).replace(/K$/, "k");
+  } catch {
+    return new Intl.NumberFormat("en-US", { ...options, currency: "USD" }).format(value).replace(/K$/, "k");
+  }
+};
+
+// lets a long amount break after its currency code ("SGD" / "1,513.40"), not mid-number
+export const breakable = (money: string) => money.replace(/\u00a0/g, " ");
 
 // "$", "S$", "€"... for input prefixes
 export const currencySymbol = (currency: string) => {

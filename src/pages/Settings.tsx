@@ -32,6 +32,7 @@ import {
   IconDatabase,
   IconDownload,
   IconPalette,
+  IconPencil,
   IconPlus,
   IconRepeat,
   IconTags,
@@ -48,6 +49,7 @@ import { downloadFile } from "../lib/csv";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useCurrentUser } from "../context/UserContext";
 import { getRemember, setRemember } from "../auth/remember";
+import RecurringRuleModal from "../components/RecurringRuleModal";
 import RecurringSuggestions from "../components/RecurringSuggestions";
 import { useSaveAccount } from "../hooks/useSaveAccount";
 import { APP_BUILT_AT, APP_VERSION, formatBuiltAt, shortVersion } from "../lib/version";
@@ -256,6 +258,7 @@ const RecurringSection = () => {
   const { categories, currencySymbol, formatMoney, notifyTransactionsChanged } = useCurrentUser();
   const isMobile = useIsMobile();
   const [rules, setRules] = useState<RecurringRule[]>([]);
+  const [editing, setEditing] = useState<RecurringRule | null>(null);
   const [type, setType] = useState<TransactionType>("expense");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState<number | string>("");
@@ -343,19 +346,23 @@ const RecurringSection = () => {
                 <Group justify="space-between" wrap="nowrap" py="sm" gap="sm">
                   <div style={{ minWidth: 0 }}>
                     <Text fw={600} truncate>
-                      {r.name}{" "}
-                      <Text span fw={600} c={r.transaction_type === "income" ? "teal" : undefined}>
-                        {r.transaction_type === "income" ? "+" : ""}
-                        {formatMoney(Number(r.amount))}
-                      </Text>
+                      {r.name}
                     </Text>
                     <Text size="xs" c="dimmed">
-                      {c.label} · day {r.day_of_month}
+                      {/* on this line so a long name can't push it out of sight */}
+                      <Text span inherit fw={600} c={r.transaction_type === "income" ? "teal" : "var(--mantine-color-text)"}>
+                        {r.transaction_type === "income" ? "+" : ""}
+                        {formatMoney(Number(r.amount))}
+                      </Text>{" "}
+                      · {c.label} · day {r.day_of_month}
                     </Text>
                   </div>
-                  <Group gap="xs" wrap="nowrap">
+                  <Group gap={4} wrap="nowrap">
                     <Switch checked={!!r.active} onChange={() => toggle(r)} aria-label={`${r.name} active`} />
-                    <ActionIcon variant="subtle" color="red" size="lg" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}>
+                    <ActionIcon variant="subtle" color="gray" size={44} onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}>
+                      <IconPencil size={18} />
+                    </ActionIcon>
+                    <ActionIcon variant="subtle" color="red" size={44} onClick={() => remove(r)} aria-label={`Delete ${r.name}`}>
                       <IconTrash size={18} />
                     </ActionIcon>
                   </Group>
@@ -398,9 +405,14 @@ const RecurringSection = () => {
                       <Switch checked={!!r.active} onChange={() => toggle(r)} aria-label={`${r.name} active`} />
                     </Table.Td>
                     <Table.Td>
-                      <ActionIcon variant="subtle" color="red" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}>
-                        <IconTrash size={16} />
-                      </ActionIcon>
+                      <Group gap={4} wrap="nowrap" justify="flex-end">
+                        <ActionIcon variant="subtle" color="gray" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}>
+                          <IconPencil size={16} />
+                        </ActionIcon>
+                        <ActionIcon variant="subtle" color="red" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}>
+                          <IconTrash size={16} />
+                        </ActionIcon>
+                      </Group>
                     </Table.Td>
                   </Table.Tr>
                 );
@@ -409,6 +421,8 @@ const RecurringSection = () => {
           </Table>
         </Table.ScrollContainer>
       )}
+
+      <RecurringRuleModal rule={editing} onClose={() => setEditing(null)} onSaved={() => load().catch(() => {})} />
 
       <form onSubmit={add} noValidate>
         <Group align="flex-start" gap="sm">

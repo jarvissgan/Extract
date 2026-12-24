@@ -20,7 +20,7 @@ import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 import type { Upcoming } from "../lib/types";
 import { isIgnored } from "../../shared/schemas.js";
-import { upcomingFrom } from "../../shared/upcoming.js";
+import { billsAmong, upcomingFrom } from "../../shared/upcoming.js";
 
 const DAYS_AHEAD = 30;
 
@@ -56,12 +56,14 @@ const Home = () => {
       (upcomingFrom(recurring.rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
         (u) => !isIgnored(u.name, ignoreRules)
       ),
-    [recurring.rules, ignoreRules]
+    // with the transactions too: loading them adds any bill now due, which must leave this list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recurring.rules, ignoreRules, transactions]
   );
   const billsToCome = isCurrentMonth ? upcoming.filter((u) => u.type === "expense" && dayjs(u.date).isSame(month, "month")) : [];
 
   const overCategories = Object.entries(categoryBudgets)
-    .filter(([key, budget]) => budget > 0 && sumAmounts(expenses.filter((t) => t.category === key)) >= budget)
+    .filter(([key, budget]) => budget > 0 && sumAmounts(expenses.filter((t) => t.category === key)) > budget)
     .map(([key]) => findCategory(categories, key).label);
 
   return (
@@ -84,9 +86,10 @@ const Home = () => {
               <BudgetPace
                 month={month}
                 spent={spent}
-                bills={sumAmounts(expenses.filter((t) => t.recurring))}
+                bills={sumAmounts(billsAmong(expenses, recurring.rules))}
                 toCome={billsToCome.reduce((sum, b) => sum + b.amount, 0)}
                 toComeCount={billsToCome.length}
+                billsMissing={isCurrentMonth && recurring.error}
                 overCategories={overCategories}
               />
               <QuickAddBar />
@@ -116,9 +119,9 @@ const Home = () => {
 
               <UnusualTransactions transactions={transactions} />
 
-              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} />}
+              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} rules={recurring.rules} />}
               {!wide && isCurrentMonth && <RecurringSuggestions />}
-              {!wide && <CategoryBreakdown transactions={transactions} />}
+              {!wide && <CategoryBreakdown transactions={transactions} month={month} />}
 
               <TransactionTable transactions={transactions} emptyText={`No transactions in ${month.format("MMMM YYYY")} yet.`} />
             </Stack>
@@ -126,8 +129,8 @@ const Home = () => {
           {wide && (
             <Grid.Col span={4}>
               <Stack gap="md" pos="sticky" top={76}>
-                <CategoryBreakdown transactions={transactions} compact />
-                {isCurrentMonth && <ComingUp upcoming={upcoming} />}
+                <CategoryBreakdown transactions={transactions} month={month} compact />
+                {isCurrentMonth && <ComingUp upcoming={upcoming} rules={recurring.rules} />}
                 {isCurrentMonth && <RecurringSuggestions />}
               </Stack>
             </Grid.Col>

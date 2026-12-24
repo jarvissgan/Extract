@@ -19,6 +19,7 @@ import {
 } from "@mantine/core";
 import { BarChart } from "@mantine/charts";
 import { useDisclosure } from "@mantine/hooks";
+import { useSearchParams } from "react-router";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
@@ -40,22 +41,47 @@ import StatCard from "../components/StatCard";
 import TransactionTable from "../components/TransactionTable";
 import { useCurrentUser } from "../context/UserContext";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
+import { useMonthTransactions, useRangeTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
 import { slideClass } from "../hooks/usePageSwipe";
 import { downloadFile, transactionsToCsv } from "../lib/csv";
-import { compactMoney, expensesOf, findCategory, incomeOf, sumAmounts } from "../lib/transactions";
+import { breakable, compactMoney, expensesOf, findCategory, incomeOf, sumAmounts } from "../lib/transactions";
+
+// "Search all months": everything, showing the first MAX_ROWS matches
+const ALL_START = dayjs("2000-01-01");
+const ALL_END = dayjs("2100-01-01");
+const MAX_ROWS = 200;
 
 const Transactions = () => {
-  const { categories, formatMoney, hideAmounts, notifyTransactionsChanged } = useCurrentUser();
+  const { categories, currency, formatMoney, hideAmounts, notifyTransactionsChanged } = useCurrentUser();
   const { month, setMonth, direction, swipe } = useSelectedMonth();
   const isMobile = useIsMobile();
   const { transactions, loading, error } = useMonthTransactions(month);
   const [search, setSearch] = useState("");
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  // the category filter is in the URL, so Home can link to it and Back keeps it
+  const [params, setParams] = useSearchParams();
+  const categoryParam = params.get("category") ?? "";
+  const selectedCategories = useMemo(
+    () => categoryParam.split(",").filter((key) => categories.some((c) => c.value === key)),
+    [categoryParam, categories],
+  );
+  const setSelectedCategories = (keys: string[]) => {
+    const next = new URLSearchParams(params);
+    if (keys.length) next.set("category", keys.join(","));
+    else next.delete("category");
+    setParams(next, { replace: true });
+  };
   const [typeFilter, setTypeFilter] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [importOpened, importModal] = useDisclosure(false);
   const monthName = month.format("MMMM YYYY");
+  const searchOrCategory = !!search.trim() || selectedCategories.length > 0;
+  // the month "Search all months" was pressed on: changing month goes back to one month
+  const [allFrom, setAllFrom] = useState<string | null>(null);
+  const wantAll = searchOrCategory && allFrom === monthName;
+  const all = useRangeTransactions(ALL_START, ALL_END, wantAll);
+  // this month's matches stay on screen until the rest arrive
+  const showAll = wantAll && !all.loading && !all.error;
+  const period = showAll ? "all months" : monthName;
   // after an import, show the newest imported month if none of it is in the month on screen
   const showImported = (dates: string[]) => {
     if (!dates.length || dates.some((d) => dayjs(d).isSame(month, "month"))) return;
@@ -64,19 +90,17 @@ const Transactions = () => {
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return transactions.filter(
+    return (showAll ? all.transactions : transactions).filter(
       (t) =>
         (!needle || t.name.toLowerCase().includes(needle) || t.note.toLowerCase().includes(needle)) &&
         (!selectedCategories.length || selectedCategories.includes(t.category)) &&
         (typeFilter === "all" || t.type === typeFilter),
     );
-  }, [transactions, search, selectedCategories, typeFilter]);
+  }, [transactions, all.transactions, showAll, search, selectedCategories, typeFilter]);
 
   // only act on rows that are still visible
   const visibleSelected = new Set(filtered.filter((t) => selected.has(t.uuid)).map((t) => t.uuid));
 
-  const isFiltered = filtered.length !== transactions.length;
-  const searchOrCategory = !!search.trim() || selectedCategories.length > 0;
   const filteredExpenses = expensesOf(filtered);
   const filteredIncome = incomeOf(filtered);
   const income = sumAmounts(filteredIncome);
@@ -112,12 +136,18 @@ const Transactions = () => {
     });
 
   const seriesName = showIncome ? "Received" : "Spent";
-  const totals = Array<number>(month.daysInMonth()).fill(0);
+  // a bar for each day of the month or, over all months, for each of the last 12 months
+  const firstBar = dayjs().startOf("month").subtract(11, "month");
+  const labels = showAll
+    ? Array.from({ length: 12 }, (_, i) => firstBar.add(i, "month").format("MMM"))
+    : Array.from({ length: month.daysInMonth() }, (_, i) => String(i + 1));
+  const totals = Array<number>(labels.length).fill(0);
   focus.forEach((t) => {
     const d = dayjs(t.createdAt);
-    if (d.isSame(month, "month")) totals[d.date() - 1] += t.amount;
+    const bar = showAll ? d.startOf("month").diff(firstBar, "month") : d.isSame(month, "month") ? d.date() - 1 : -1;
+    if (bar >= 0 && bar < totals.length) totals[bar] += t.amount;
   });
-  const daily = totals.map((value, i) => ({ day: String(i + 1), [seriesName]: value }));
+  const bars = totals.map((value, i) => ({ label: labels[i], [seriesName]: value }));
   const largest = focus.reduce<(typeof filtered)[number] | null>(
     (max, t) => (!max || t.amount > max.amount ? t : max),
     null,
@@ -131,7 +161,7 @@ const Transactions = () => {
   const average = focus.length ? total / focus.length : 0;
 
   const exportCsv = () =>
-    downloadFile(`transactions-${month.format("YYYY-MM")}.csv`, transactionsToCsv(filtered, categories));
+    downloadFile(`transactions-${showAll ? "all" : month.format("YYYY-MM")}.csv`, transactionsToCsv(filtered, categories));
 
   return (
     // swipe sideways to change month
@@ -151,10 +181,10 @@ const Transactions = () => {
           {/* phones: one line, so the list starts near the top; trends live on Reports */}
           <Card hiddenFrom="sm" padding="md" py="xs" aria-label="Total">
             <Group justify="space-between" align="baseline" wrap="nowrap" gap="sm">
-              <Text fw={700} fz={20} className="amount" c={showIncome ? "teal" : undefined}>
+              <Text fw={700} fz={20} className="amount" c={showIncome ? "teal" : undefined} style={{ flexShrink: 0 }}>
                 {formatMoney(total)}
               </Text>
-              <Text size="sm" c="dimmed" ta="right" truncate>
+              <Text size="sm" c="dimmed" ta="right">
                 {searchOrCategory ? "Filtered · " : ""}
                 {countLabel}
                 {!showIncome && income > 0 && (
@@ -168,12 +198,12 @@ const Transactions = () => {
           </Card>
           <SimpleGrid cols={3} spacing="md" visibleFrom="sm">
             <StatCard
-              label={`${searchOrCategory ? `Filtered ${measure}` : showIncome ? "Income" : "Spending"} for ${monthName}`}
+              label={`${searchOrCategory ? `Filtered ${measure}` : showIncome ? "Income" : "Spending"} for ${period}`}
               icon={<IconReceipt2 size={20} />}
               color={showIncome ? "teal" : undefined}
             >
               <Title order={2} c={showIncome ? "teal" : undefined}>
-                {formatMoney(total)}
+                {breakable(formatMoney(total))}
               </Title>
               <Text size="sm" c="dimmed">
                 {countLabel}
@@ -187,18 +217,18 @@ const Transactions = () => {
             </StatCard>
 
             <StatCard
-              label={`Daily ${measure}`}
+              label={showAll ? `Monthly ${measure}, last 12 months` : `Daily ${measure}`}
               icon={<IconCalendarStats size={20} />}
               color={showIncome ? "teal" : "gray"}
             >
               <BarChart
                 h={90}
-                data={daily}
-                dataKey="day"
+                data={bars}
+                dataKey="label"
                 series={[{ name: seriesName, color: showIncome ? "teal.6" : "gray.6" }]}
                 gridAxis="x"
                 tickLine="none"
-                yAxisProps={{ width: 44, tickCount: 3, tickFormatter: (v: number) => compactMoney(v, formatMoney, hideAmounts) }}
+                yAxisProps={{ width: 44, tickCount: 3, tickFormatter: (v: number) => compactMoney(v, currency, hideAmounts) }}
                 xAxisProps={{ interval: "preserveStartEnd", minTickGap: 8 }}
                 valueFormatter={formatMoney}
               />
@@ -217,7 +247,7 @@ const Transactions = () => {
                   </Text>
                 </Stack>
               ) : (
-                <Text c="dimmed">No insights yet for this month.</Text>
+                <Text c="dimmed">No insights yet for {period}.</Text>
               )}
             </StatCard>
           </SimpleGrid>
@@ -295,6 +325,26 @@ const Transactions = () => {
             )}
           </Group>
 
+          {searchOrCategory && (
+            <Group justify="space-between" wrap="nowrap" gap="xs">
+              <Text size="sm" c={wantAll && all.error ? "red" : "dimmed"} aria-live="polite">
+                {wantAll && all.error
+                  ? "Couldn't search all months."
+                  : `${filtered.length} match${filtered.length === 1 ? "" : "es"} in ${period}`}
+              </Text>
+              <Button
+                variant="light"
+                size="sm"
+                h={{ base: 44, sm: 36 }}
+                style={{ flexShrink: 0 }}
+                loading={wantAll && all.loading}
+                onClick={() => setAllFrom(wantAll ? null : monthName)}
+              >
+                {wantAll ? `Only ${month.format("MMM YYYY")}` : "Search all months"}
+              </Button>
+            </Group>
+          )}
+
           {visibleSelected.size > 0 && (
             <Paper withBorder p="sm" shadow="sm">
               <Group justify="space-between" gap="xs">
@@ -326,12 +376,19 @@ const Transactions = () => {
             selected={visibleSelected}
             onSelectedChange={setSelected}
             transactions={filtered}
+            limit={showAll ? MAX_ROWS : undefined}
+            withYear={showAll}
             emptyText={
-              isFiltered || search || selectedCategories.length || typeFilter !== "all"
-                ? "No transactions match your filters."
+              searchOrCategory || typeFilter !== "all"
+                ? `No transactions in ${period} match your filters.`
                 : `No transactions for ${monthName}.`
             }
           />
+          {showAll && filtered.length > MAX_ROWS && (
+            <Text size="xs" c="dimmed">
+              Showing {MAX_ROWS} of {filtered.length}. Export the CSV to get them all.
+            </Text>
+          )}
           {selectedCategories.length > 0 && (
             <Text size="xs" c="dimmed">
               Showing {selectedCategories.map((c) => findCategory(categories, c).label).join(", ")}
