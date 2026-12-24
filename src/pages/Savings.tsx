@@ -542,8 +542,8 @@ const GoalCard = ({
       <Group grow mt={isMobile ? "xs" : "md"} gap={isMobile ? 6 : "sm"} wrap="nowrap">
         <Button
           color={goal.color}
-          leftSection={isMobile ? undefined : <IconPlus size={16} />}
-          px={isMobile ? 4 : undefined}
+          // no icon and little padding: the label has to fit half a narrow card
+          px={4}
           onClick={onAdd}
           aria-label={`Add money to ${goal.name}`}
         >
@@ -551,7 +551,7 @@ const GoalCard = ({
         </Button>
         <Button
           variant="default"
-          px={isMobile ? 4 : undefined}
+          px={4}
           onClick={onWithdraw}
           disabled={Number(goal.saved) <= 0}
         >

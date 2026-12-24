@@ -39,6 +39,16 @@ export const makeMoneyFormatter = (currency: string) => {
   return (value: number) => format.format(value);
 };
 
+// "$1.2k", "$800": for chart axes, where there's little room
+export const compactMoney = (value: number, formatMoney: (value: number) => string, hidden = false) =>
+  hidden
+    ? formatMoney(value)
+    : Math.abs(value) >= 1000
+      ? `${formatMoney(value / 1000)
+          .replace(/\.00$/, "")
+          .replace(/(\.\d)0$/, "$1")}k`
+      : formatMoney(value).replace(/\.00$/, "");
+
 // "$", "S$", "€"... for input prefixes
 export const currencySymbol = (currency: string) => {
   try {

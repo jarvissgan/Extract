@@ -84,6 +84,16 @@ export interface RecurringRule {
   last_generated_period: string | null;
 }
 
+// a bill or salary a recurring rule will add (shared/upcoming.js)
+export interface Upcoming {
+  key: string;
+  type: TransactionType;
+  name: string;
+  amount: number;
+  category: string;
+  date: Date;
+}
+
 export const parseJson = <T,>(value: JsonColumn<T> | undefined, fallback: T): T => {
   if (value === null || value === undefined || value === "") return fallback;
   if (typeof value !== "string") return value;

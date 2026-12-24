@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import {
-  Box,
+  ActionIcon,
   Button,
+  Card,
   Center,
   Group,
   Loader,
+  Menu,
   MultiSelect,
   Paper,
   SegmentedControl,
@@ -22,6 +24,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconBulb,
   IconCalendarStats,
+  IconDots,
   IconDownload,
   IconReceipt2,
   IconSearch,
@@ -40,7 +43,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
 import { slideClass } from "../hooks/usePageSwipe";
 import { downloadFile, transactionsToCsv } from "../lib/csv";
-import { expensesOf, findCategory, incomeOf, sumAmounts } from "../lib/transactions";
+import { compactMoney, expensesOf, findCategory, incomeOf, sumAmounts } from "../lib/transactions";
 
 const Transactions = () => {
   const { categories, formatMoney, hideAmounts, notifyTransactionsChanged } = useCurrentUser();
@@ -82,6 +85,7 @@ const Transactions = () => {
   const focus = showIncome ? filteredIncome : filteredExpenses;
   const total = sumAmounts(focus);
   const measure = showIncome ? "income" : "spending";
+  const countLabel = `${focus.length} ${showIncome ? "payment" : "expense"}${focus.length === 1 ? "" : "s"}`;
 
   const runBulk = async (body: { action: "delete" } | { action: "categorize"; category: string }) => {
     try {
@@ -114,15 +118,6 @@ const Transactions = () => {
     if (d.isSame(month, "month")) totals[d.date() - 1] += t.amount;
   });
   const daily = totals.map((value, i) => ({ day: String(i + 1), [seriesName]: value }));
-  const compactMoney = (v: number) =>
-    hideAmounts
-      ? formatMoney(v)
-      : v >= 1000
-      ? `${formatMoney(v / 1000)
-          .replace(/\.00$/, "")
-          .replace(/(\.\d)0$/, "$1")}k`
-      : formatMoney(v).replace(/\.00$/, "");
-
   const largest = focus.reduce<(typeof filtered)[number] | null>(
     (max, t) => (!max || t.amount > max.amount ? t : max),
     null,
@@ -153,7 +148,25 @@ const Transactions = () => {
         <Text c="red">Unable to load transactions. Please try again later.</Text>
       ) : (
         <>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+          {/* phones: one line, so the list starts near the top; trends live on Reports */}
+          <Card hiddenFrom="sm" padding="md" py="xs" aria-label="Total">
+            <Group justify="space-between" align="baseline" wrap="nowrap" gap="sm">
+              <Text fw={700} fz={20} className="amount" c={showIncome ? "teal" : undefined}>
+                {formatMoney(total)}
+              </Text>
+              <Text size="sm" c="dimmed" ta="right" truncate>
+                {searchOrCategory ? "Filtered · " : ""}
+                {countLabel}
+                {!showIncome && income > 0 && (
+                  <Text span c="teal" inherit>
+                    {" "}
+                    · +{formatMoney(income)}
+                  </Text>
+                )}
+              </Text>
+            </Group>
+          </Card>
+          <SimpleGrid cols={3} spacing="md" visibleFrom="sm">
             <StatCard
               label={`${searchOrCategory ? `Filtered ${measure}` : showIncome ? "Income" : "Spending"} for ${monthName}`}
               icon={<IconReceipt2 size={20} />}
@@ -163,8 +176,7 @@ const Transactions = () => {
                 {formatMoney(total)}
               </Title>
               <Text size="sm" c="dimmed">
-                {focus.length} {showIncome ? "payment" : "expense"}
-                {focus.length === 1 ? "" : "s"}
+                {countLabel}
                 {!showIncome && income > 0 && (
                   <Text span c="teal" size="sm">
                     {" "}
@@ -174,60 +186,79 @@ const Transactions = () => {
               </Text>
             </StatCard>
 
-            <Box visibleFrom="sm">
-              <StatCard
-                label={`Daily ${measure}`}
-                icon={<IconCalendarStats size={20} />}
-                color={showIncome ? "teal" : "gray"}
-              >
-                <BarChart
-                  h={90}
-                  data={daily}
-                  dataKey="day"
-                  series={[{ name: seriesName, color: showIncome ? "teal.6" : "gray.6" }]}
-                  gridAxis="x"
-                  tickLine="none"
-                  yAxisProps={{ width: 44, tickCount: 3, tickFormatter: compactMoney }}
-                  xAxisProps={{ interval: "preserveStartEnd", minTickGap: 8 }}
-                  valueFormatter={formatMoney}
-                />
-              </StatCard>
-            </Box>
-            {/* phones: keep the list near the top; trends live on Reports */}
-            <Box visibleFrom="sm">
-              <StatCard label="Insights" icon={<IconBulb size={20} />} color="yellow">
-                {focus.length ? (
-                  <Stack gap={4}>
-                    <Text size="sm">
-                      Largest: <b>{largest?.name}</b> ({formatMoney(largest?.amount ?? 0)})
-                    </Text>
-                    <Text size="sm">
-                      Top category: <b>{topCategory.label}</b> ({formatMoney(topCategory.value)})
-                    </Text>
-                    <Text size="sm">
-                      Average per transaction: <b>{formatMoney(average)}</b>
-                    </Text>
-                  </Stack>
-                ) : (
-                  <Text c="dimmed">No insights yet for this month.</Text>
-                )}
-              </StatCard>
-            </Box>
+            <StatCard
+              label={`Daily ${measure}`}
+              icon={<IconCalendarStats size={20} />}
+              color={showIncome ? "teal" : "gray"}
+            >
+              <BarChart
+                h={90}
+                data={daily}
+                dataKey="day"
+                series={[{ name: seriesName, color: showIncome ? "teal.6" : "gray.6" }]}
+                gridAxis="x"
+                tickLine="none"
+                yAxisProps={{ width: 44, tickCount: 3, tickFormatter: (v: number) => compactMoney(v, formatMoney, hideAmounts) }}
+                xAxisProps={{ interval: "preserveStartEnd", minTickGap: 8 }}
+                valueFormatter={formatMoney}
+              />
+            </StatCard>
+            <StatCard label="Insights" icon={<IconBulb size={20} />} color="yellow">
+              {focus.length ? (
+                <Stack gap={4}>
+                  <Text size="sm">
+                    Largest: <b>{largest?.name}</b> ({formatMoney(largest?.amount ?? 0)})
+                  </Text>
+                  <Text size="sm">
+                    Top category: <b>{topCategory.label}</b> ({formatMoney(topCategory.value)})
+                  </Text>
+                  <Text size="sm">
+                    Average per transaction: <b>{formatMoney(average)}</b>
+                  </Text>
+                </Stack>
+              ) : (
+                <Text c="dimmed">No insights yet for this month.</Text>
+              )}
+            </StatCard>
           </SimpleGrid>
 
           <Group justify="space-between" align="flex-end" gap="sm">
             <Group align="flex-end" gap="sm" w={{ base: "100%", md: "auto" }}>
-              <SegmentedControl
-                aria-label="Type"
-                w={{ base: "100%", xs: "auto" }}
-                value={typeFilter}
-                onChange={setTypeFilter}
-                data={[
-                  { value: "all", label: "All" },
-                  { value: "expense", label: "Expenses" },
-                  { value: "income", label: "Income" },
-                ]}
-              />
+              <Group gap="xs" wrap="nowrap" w={{ base: "100%", xs: "auto" }}>
+                <SegmentedControl
+                  aria-label="Type"
+                  style={{ flex: isMobile ? 1 : undefined }}
+                  value={typeFilter}
+                  onChange={setTypeFilter}
+                  data={[
+                    { value: "all", label: "All" },
+                    { value: "expense", label: "Expenses" },
+                    { value: "income", label: "Income" },
+                  ]}
+                />
+                {isMobile && (
+                  <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
+                      <ActionIcon variant="default" size={44} aria-label="Import or export">
+                        <IconDots size={20} />
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item mih={44} leftSection={<IconUpload size={16} />} onClick={importModal.open}>
+                        Import a statement or CSV
+                      </Menu.Item>
+                      <Menu.Item
+                        mih={44}
+                        leftSection={<IconDownload size={16} />}
+                        onClick={exportCsv}
+                        disabled={!filtered.length}
+                      >
+                        Export CSV
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
+                )}
+              </Group>
               <TextInput
                 aria-label="Search transactions"
                 placeholder={isMobile ? "Search" : "Search name or note"}
@@ -247,19 +278,21 @@ const Transactions = () => {
                 w={{ base: "calc(50% - 6px)", xs: 260 }}
               />
             </Group>
-            <Group gap="xs" grow={isMobile} w={{ base: "100%", md: "auto" }} wrap="nowrap">
-              <Button variant="default" leftSection={<IconUpload size={16} />} onClick={importModal.open}>
-                Import
-              </Button>
-              <Button
-                variant="default"
-                leftSection={<IconDownload size={16} />}
-                onClick={exportCsv}
-                disabled={!filtered.length}
-              >
-                Export CSV
-              </Button>
-            </Group>
+            {!isMobile && (
+              <Group gap="xs" wrap="nowrap">
+                <Button variant="default" leftSection={<IconUpload size={16} />} onClick={importModal.open}>
+                  Import
+                </Button>
+                <Button
+                  variant="default"
+                  leftSection={<IconDownload size={16} />}
+                  onClick={exportCsv}
+                  disabled={!filtered.length}
+                >
+                  Export CSV
+                </Button>
+              </Group>
+            )}
           </Group>
 
           {visibleSelected.size > 0 && (

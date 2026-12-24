@@ -1,20 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { nextPeriod, occurrenceDate, periodOf } from "../shared/upcoming.js";
 
-// Months are handled as "YYYY-MM" strings in UTC.
-export const periodOf = (date) =>
-  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-
-const nextPeriod = (period) => {
-  const [y, m] = period.split("-").map(Number);
-  return periodOf(new Date(Date.UTC(y, m, 1)));
-};
-
-// The rule's date in a given month; days past the end of a month use the last day (31 -> 30 Apr).
-const occurrenceDate = (period, dayOfMonth) => {
-  const [y, m] = period.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 1, Math.min(dayOfMonth, lastDay), 12, 0, 0));
-};
+export { periodOf };
 
 // Creates any transactions that active recurring rules are due for, up to `now`.
 // Safe to call often and concurrently: each (rule, month) can only be inserted once.

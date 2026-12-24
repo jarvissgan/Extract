@@ -3,31 +3,37 @@ import { Link } from "react-router";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useCurrentUser } from "../context/UserContext";
+import { budgetOutlook } from "../../shared/upcoming.js";
 
 interface Props {
   month: Dayjs;
   spent: number;
+  // repeating expenses this month: already in `spent`, and still to come
+  bills: number;
+  toCome: number;
+  toComeCount: number;
   overCategories: string[];
 }
 
-type Status = "over" | "close" | "behind" | "onPace";
+type Status = "over" | "short" | "close" | "behind" | "onPace";
 const STATUS_COLOR: Record<Status, string> = {
   over: "var(--mantine-color-red-filled)",
+  short: "var(--mantine-color-red-filled)",
   close: "var(--mantine-color-yellow-filled)",
   behind: "var(--mantine-color-yellow-filled)",
   onPace: "var(--mantine-primary-color-filled)",
 };
 
-// The answer to "how much can I still spend?": what's left of the monthly budget, a bar
-// of how much is used, and a marker for how much you'd expect to have spent by today if
-// spending were spread evenly over the month. Spending past the marker means you're
-// running ahead of your budget.
-const BudgetPace = ({ month, spent, overCategories }: Props) => {
+// The answer to "how much can I still spend?": what's left of the monthly budget once the
+// bills still to come are paid, and how much that is a day. The bar shows what's used, then
+// what's set aside for those bills (striped), with a marker for how much you'd expect to have
+// spent by today: the bills so far, plus an even share of the rest. Spending past the marker
+// means you're running ahead of your budget.
+const BudgetPace = ({ month, spent, bills, toCome, toComeCount, overCategories }: Props) => {
   const { monthlyBudget, formatMoney, hideAmounts } = useCurrentUser();
   const isCurrent = month.isSame(dayjs(), "month");
   const days = month.daysInMonth();
   const today = isCurrent ? dayjs().date() : days;
-  const daysLeft = days - today;
 
   if (monthlyBudget === null || monthlyBudget <= 0) {
     return (
@@ -48,51 +54,65 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
     );
   }
 
-  const left = monthlyBudget - spent;
+  const outlook = budgetOutlook({ budget: monthlyBudget, spent, bills, toCome, today, days });
+  const { free, expected, flexibleUsed, daysLeft, perDay } = outlook;
+  const status = outlook.status as Status;
   const usedPercent = (spent / monthlyBudget) * 100;
-  const expected = (monthlyBudget * today) / days;
+  const toComePercent = Math.min(100 - Math.min(100, usedPercent), (toCome / monthlyBudget) * 100);
   const expectedPercent = Math.min(100, (expected / monthlyBudget) * 100);
-  const status: Status =
-    usedPercent >= 100 ? "over" : usedPercent >= 80 ? "close" : spent > expected ? "behind" : "onPace";
+  const hasBills = bills + toCome > 0;
 
-  const headline =
-    status === "over"
-      ? "Over budget"
-      : status === "close"
-        ? "Close to your budget"
-        : status === "behind"
-          ? "Spending faster than planned"
-          : "On pace";
+  const headline = {
+    over: "Over budget",
+    short: "Not enough left for your bills",
+    close: "Close to your budget",
+    behind: "Spending faster than planned",
+    onPace: "On pace",
+  }[status];
   const detail =
     status === "over"
       ? `${formatMoney(spent - monthlyBudget)} more than your ${formatMoney(monthlyBudget)} budget${isCurrent ? " this month" : ""}.`
-      : status === "close"
-        ? `You've used ${Math.round(usedPercent)}% of your budget${isCurrent ? ` with ${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : ""}.`
-        : status === "behind"
-          ? `${formatMoney(spent - expected)} ahead of where an even spend would be by today.`
-          : isCurrent
-            ? `${formatMoney(expected - spent)} under where an even spend would be by today.`
-            : "You stayed within your budget.";
+      : status === "short"
+        ? `${formatMoney(monthlyBudget - spent)} is left of your budget, and ${formatMoney(toCome)} is still due.`
+        : status === "close"
+          ? `You've used ${Math.round(flexibleUsed)}% of ${hasBills ? "what's left after bills" : "your budget"}${isCurrent ? ` with ${daysLeft} day${daysLeft === 1 ? "" : "s"} to go` : ""}.`
+          : status === "behind"
+            ? `${formatMoney(spent - expected)} ahead of an even spend.`
+            : isCurrent
+              ? `${formatMoney(expected - spent)} under an even spend.`
+              : "You stayed within your budget.";
 
   return (
     <Card padding="lg" p={{ base: "md", sm: "lg" }} aria-label="Budget">
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="xs">
         <Stack gap={4}>
           <Text c="dimmed" fw={500}>
-            {left >= 0 ? (isCurrent ? "Left to spend" : "Left over") : "Over by"}
+            {free >= 0
+              ? isCurrent
+                ? `Left to spend${toCome > 0 ? " after bills" : ""}`
+                : "Left over"
+              : status === "short"
+                ? "Short by"
+                : "Over by"}
           </Text>
           <Text
             className="amount"
             fz={{ base: 34, sm: 52 }}
             fw={700}
-            c={left < 0 ? "red" : undefined}
+            c={free < 0 ? "red" : undefined}
             data-testid="left-to-spend"
           >
-            {formatMoney(Math.abs(left))}
+            {formatMoney(Math.abs(free))}
           </Text>
         </Stack>
         <Text c="dimmed" pb={6}>
-          of your {formatMoney(monthlyBudget)} budget
+          {isCurrent && free > 0 && (
+            <Text span fw={600} c="var(--mantine-color-text)" data-testid="per-day">
+              {daysLeft === 1 ? "for today" : `${formatMoney(perDay)} a day`}
+            </Text>
+          )}
+          {isCurrent && free > 0 ? " · " : ""}
+          {formatMoney(monthlyBudget)} budget
         </Text>
       </Group>
 
@@ -100,7 +120,7 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
       <Box pos="relative" mt="md" mb={isCurrent ? 26 : 4}>
         <Box
           h={14}
-          style={{ borderRadius: 999, background: "var(--mantine-color-default-border)", overflow: "hidden" }}
+          style={{ borderRadius: 999, background: "var(--mantine-color-default-border)", overflow: "hidden", display: "flex" }}
           role="progressbar"
           aria-label="Budget used"
           aria-valuenow={Math.round(usedPercent)}
@@ -110,11 +130,12 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
           <Box
             h="100%"
             w={`${Math.min(100, usedPercent)}%`}
-            style={{ background: STATUS_COLOR[status], borderRadius: 999, transition: "width 300ms ease" }}
+            style={{ background: STATUS_COLOR[status], borderRadius: 999, transition: "width 300ms ease", flexShrink: 0 }}
           />
+          {toComePercent > 0 && <Box h="100%" w={`${toComePercent}%`} className="bills-to-come" />}
         </Box>
         {isCurrent && !hideAmounts && (
-          <Tooltip label={`An even spend by today: ${formatMoney(expected)}`} withArrow>
+          <Tooltip label={`Spending evenly, you'd be at ${formatMoney(expected)} today`} withArrow>
             <Box
               pos="absolute"
               top={-4}
@@ -131,10 +152,13 @@ const BudgetPace = ({ month, spent, overCategories }: Props) => {
       </Box>
 
       <Text mt="xs">
-        <Text span fw={700} c={status === "over" ? "red" : status === "onPace" ? "teal" : "yellow"}>
+        <Text span fw={700} c={status === "over" || status === "short" ? "red" : status === "onPace" ? "teal" : "yellow"}>
           {headline}.
         </Text>{" "}
         {detail}
+        {toCome > 0 &&
+          status !== "short" &&
+          ` ${formatMoney(toCome)} is set aside for ${toComeCount === 1 ? "a bill" : `${toComeCount} bills`} due this month.`}
         {overCategories.length > 0 && ` Over budget in ${overCategories.join(", ")}.`}
       </Text>
     </Card>

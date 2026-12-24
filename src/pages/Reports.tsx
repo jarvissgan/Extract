@@ -19,10 +19,10 @@ import StatCard from "../components/StatCard";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useCurrentUser } from "../context/UserContext";
 import { useRangeTransactions } from "../hooks/useMonthTransactions";
-import { expensesOf, incomeOf, sumAmounts } from "../lib/transactions";
+import { compactMoney, expensesOf, incomeOf, sumAmounts } from "../lib/transactions";
 
 const Reports = () => {
-  const { categories, formatMoney } = useCurrentUser();
+  const { categories, formatMoney, hideAmounts } = useCurrentUser();
   const isMobile = useIsMobile();
   const [months, setMonths] = useState("6");
   const count = Number(months);
@@ -73,6 +73,7 @@ const Reports = () => {
 
   const usedCategories = data.categoryRows.map((c) => ({ name: `cat_${c.value}`, label: c.label, color: c.color }));
   const net = income - spent;
+  const moneyAxis = { width: 48, tickFormatter: (v: number) => compactMoney(v, formatMoney, hideAmounts) };
   const savingsRate = income > 0 ? (net / income) * 100 : null;
 
   return (
@@ -106,7 +107,7 @@ const Reports = () => {
       ) : (
         <>
           <Figures>
-            <Figure label={`Spent in ${count} months`} value={formatMoney(spent)} note={`${formatMoney(spent / count)} a month`} />
+            <Figure label={isMobile ? "Spent" : `Spent in ${count} months`} value={formatMoney(spent)} note={`${formatMoney(spent / count)} a month`} />
             <Figure label="Income" value={`+${formatMoney(income)}`} color="teal" note={`${formatMoney(income / count)} a month`} />
             <Figure
               label="Net saved"
@@ -126,6 +127,7 @@ const Reports = () => {
                 { name: "Spent", color: "gray.6" },
               ]}
               valueFormatter={formatMoney}
+              yAxisProps={moneyAxis}
               withLegend
             />
           </StatCard>
@@ -139,6 +141,7 @@ const Reports = () => {
                 type="stacked"
                 series={usedCategories}
                 valueFormatter={formatMoney}
+                yAxisProps={moneyAxis}
                 withLegend
               />
             </StatCard>

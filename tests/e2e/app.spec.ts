@@ -48,7 +48,7 @@ test("a new user can sign up, add a repeating transaction and see it in their cu
 
   await expect(page.getByRole("link", { name: "Gym membership" })).toBeVisible();
   await expect(page.getByText("SGD 45.00").or(page.getByText("S$45.00")).first()).toBeVisible();
-  await expect(page.getByText("of your SGD 800.00 budget").or(page.getByText("of your S$800.00 budget"))).toBeVisible();
+  await expect(page.getByText("SGD 800.00 budget").or(page.getByText("S$800.00 budget"))).toBeVisible();
 
   await page.getByText("Settings", { exact: true }).click();
   await page.getByRole("tab", { name: "Recurring" }).click();
@@ -195,6 +195,8 @@ const signUp = async (page: Page, name: string, budget?: string) => {
 const addTransaction = async (page: Page, name: string, amount: string, type: "Expense" | "Income" = "Expense") => {
   await page.getByRole("button", { name: "Add transaction" }).click();
   const dialog = page.getByRole("dialog", { name: "Add transaction" });
+  // opening moves the focus to Name; typing before that would put the amount there
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
   if (type === "Income") await dialog.getByText("Income", { exact: true }).click();
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByLabel("Amount").fill(amount);
@@ -545,6 +547,36 @@ test("the eye button conceals amounts, and Settings sets whether they start hidd
   await newVisit.getByRole("button", { name: /Go to dashboard/ }).click();
   await expect(newVisit.getByRole("button", { name: "Show amounts" })).toBeVisible();
   await expect(newVisit.getByText(/\$1,500\.00/)).toHaveCount(0);
+});
+
+test("bills still to come are set aside from what's left to spend, and listed", async ({ page }) => {
+  // the 10th, with the rules fixed, so the result doesn't depend on the day the test runs
+  const now = new Date();
+  const tenth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 10, 3));
+  await page.clock.setFixedTime(tenth);
+  const rule = (name: string, amount: string, day_of_month: number, transaction_type = "expense") => ({
+    recurring_uuid: name, transaction_type, name, amount, category: "other", note: null, day_of_month,
+    active: 1, start_period: "2020-01", last_generated_period: null,
+  });
+  await page.route("**/recurring", (route) =>
+    route.fulfill({ json: [rule("Rent", "500.00", 28), rule("Gym", "50.00", 12), rule("Salary", "3000.00", 25, "income")] })
+  );
+
+  await signUp(page, "bills", "1000");
+  await addTransaction(page, "Groceries", "50");
+  await expect(page.getByText("Left to spend after bills")).toBeVisible();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$400.00"); // 1000 - 50 - 550
+  const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  await expect(page.getByTestId("per-day")).toHaveText(`$${(400 / (days - 9)).toFixed(2)} a day`);
+  await expect(page.getByText("$550.00 is set aside for 2 bills due this month.")).toBeVisible();
+
+  const coming = page.getByRole("region", { name: "Coming up" });
+  await expect(coming.getByTestId("upcoming-item")).toHaveText([/Gym.*In 2 days.*\$50/, /Salary.*In 15 days.*\+\$3,000/, /Rent.*\$500/]);
+
+  await addTransaction(page, "Laptop", "450");
+  await expect(page.getByText("Not enough left for your bills.")).toBeVisible();
+  await expect(page.getByText("Short by")).toBeVisible();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$50.00");
 });
 
 test("a name can be left out of totals every month, and counted again from Settings", async ({ page }) => {

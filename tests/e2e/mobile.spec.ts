@@ -111,6 +111,16 @@ test("bottom navigation, full-screen add, and a list instead of a table", async 
   await expect(page.locator("table")).toHaveCount(0);
   await expect(page.locator('[data-testid="transaction-item"]', { hasText: "Kaya toast" })).toBeVisible();
 
+  // import and export share a menu, so the list starts near the top of the screen
+  await expect
+    .poll(async () => (await page.getByTestId("transaction-item").first().boundingBox())?.y)
+    .toBeLessThan(page.viewportSize()!.height * 0.65); // with the one-time swipe tip showing
+  await page.getByRole("button", { name: "Import or export" }).click();
+  await expect(page.getByRole("menuitem", { name: "Export CSV" })).toBeEnabled();
+  await page.getByRole("menuitem", { name: /Import/ }).click();
+  await expect(page.getByRole("dialog", { name: "Import transactions" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // account menu has Settings and Log out
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();

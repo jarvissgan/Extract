@@ -66,6 +66,13 @@ body {
   min-height: 40px;
 }
 
+/* the part of the budget bar set aside for bills still to come */
+.bills-to-come {
+  color: var(--mantine-color-dimmed);
+  background: repeating-linear-gradient(-45deg, currentColor 0 3px, transparent 3px 7px);
+  opacity: 0.7;
+}
+
 /* ---------- A mode: butter yellow and pink ---------- */
 /* flat butter yellow with a faint honeycomb, no gradients */
 [data-appearance="a"] body {

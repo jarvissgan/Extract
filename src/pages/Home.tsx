@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { Box, Center, Grid, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
@@ -5,6 +6,7 @@ import dayjs from "dayjs";
 import { useMediaQuery } from "@mantine/hooks";
 import BudgetPace from "../components/BudgetPace";
 import CategoryBreakdown from "../components/CategoryBreakdown";
+import ComingUp from "../components/ComingUp";
 import Figures, { Figure } from "../components/Figures";
 import MonthHeader from "../components/MonthHeader";
 import QuickAddBar from "../components/QuickAddBar";
@@ -13,15 +15,20 @@ import TransactionTable from "../components/TransactionTable";
 import UnusualTransactions from "../components/UnusualTransactions";
 import { useCurrentUser } from "../context/UserContext";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
+import { useRecurringRules } from "../hooks/useRecurringRules";
 import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
+import type { Upcoming } from "../lib/types";
+import { isIgnored } from "../../shared/schemas.js";
+import { upcomingFrom } from "../../shared/upcoming.js";
 
-// One figure in the totals row under the budget.
+const DAYS_AHEAD = 30;
+
 // Home: the budget answer first, then adding a transaction, the month's totals, where the
 // money went, and the transactions themselves.
 const Home = () => {
   const { user: authUser } = useAuth0();
-  const { user, categoryBudgets, categories, formatMoney } = useCurrentUser();
+  const { user, categoryBudgets, categories, ignoreRules, formatMoney } = useCurrentUser();
   // the name chosen in setup or Settings; the login's name only until the account exists
   const firstName = user?.username?.trim().split(/\s+/)[0] || authUser?.given_name || authUser?.name || "there";
   const { month, setMonth, direction, swipe } = useSelectedMonth();
@@ -29,6 +36,8 @@ const Home = () => {
   const wide = useMediaQuery("(min-width: 75em)", false, { getInitialValueInEffect: false });
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
   const previous = useMonthTransactions(month.subtract(1, "month"));
+
+  const recurring = useRecurringRules();
 
   const isCurrentMonth = month.isSame(dayjs(), "month");
   const expenses = expensesOf(transactions);
@@ -41,6 +50,16 @@ const Home = () => {
   );
   const change = previousSoFar > 0 ? ((spent - previousSoFar) / previousSoFar) * 100 : null;
 
+  // bills and salary that haven't come yet; those still due this month aren't free to spend
+  const upcoming: Upcoming[] = useMemo(
+    () =>
+      (upcomingFrom(recurring.rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
+        (u) => !isIgnored(u.name, ignoreRules)
+      ),
+    [recurring.rules, ignoreRules]
+  );
+  const billsToCome = isCurrentMonth ? upcoming.filter((u) => u.type === "expense" && dayjs(u.date).isSame(month, "month")) : [];
+
   const overCategories = Object.entries(categoryBudgets)
     .filter(([key, budget]) => budget > 0 && sumAmounts(expenses.filter((t) => t.category === key)) >= budget)
     .map(([key]) => findCategory(categories, key).label);
@@ -51,7 +70,7 @@ const Home = () => {
       <MonthHeader title={`Hello, ${firstName}`} month={month} onMonthChange={setMonth} />
 
       <Box key={month.format("YYYY-MM")} className={slideClass(direction)}>
-      {loading ? (
+      {loading || recurring.loading ? (
         <Center py="xl">
           <Loader />
         </Center>
@@ -62,7 +81,14 @@ const Home = () => {
         <Grid gutter="md">
           <Grid.Col span={wide ? 8 : 12}>
             <Stack gap="md">
-              <BudgetPace month={month} spent={spent} overCategories={overCategories} />
+              <BudgetPace
+                month={month}
+                spent={spent}
+                bills={sumAmounts(expenses.filter((t) => t.recurring))}
+                toCome={billsToCome.reduce((sum, b) => sum + b.amount, 0)}
+                toComeCount={billsToCome.length}
+                overCategories={overCategories}
+              />
               <QuickAddBar />
 
               <Figures>
@@ -90,6 +116,7 @@ const Home = () => {
 
               <UnusualTransactions transactions={transactions} />
 
+              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} />}
               {!wide && isCurrentMonth && <RecurringSuggestions />}
               {!wide && <CategoryBreakdown transactions={transactions} />}
 
@@ -100,6 +127,7 @@ const Home = () => {
             <Grid.Col span={4}>
               <Stack gap="md" pos="sticky" top={76}>
                 <CategoryBreakdown transactions={transactions} compact />
+                {isCurrentMonth && <ComingUp upcoming={upcoming} />}
                 {isCurrentMonth && <RecurringSuggestions />}
               </Stack>
             </Grid.Col>
