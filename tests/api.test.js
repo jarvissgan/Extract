@@ -1,6 +1,8 @@
 // API integration tests. Run with `npm test` (starts the database if needed).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createApp } from "../app.js";
 import { query, closeDb } from "../db-connections.js";
 
@@ -55,6 +57,12 @@ after(async () => {
   await query("DELETE FROM users WHERE email IN (?, ?)", [alice, bob]);
   await new Promise((resolve) => server.close(resolve));
   await closeDb();
+});
+
+// production starts the app only after this script exits
+test("the migration script finishes and exits", async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ["scripts/migrate.js"], { timeout: 15_000 });
+  assert.match(stdout, /up to date/);
 });
 
 test("tells anyone which version is running, without signing in", async () => {
