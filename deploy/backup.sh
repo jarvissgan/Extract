@@ -25,7 +25,9 @@ if [ "${1:-}" = "--check" ]; then
   }
 
   say "Checking the latest backup"
-  latest="$(restic snapshots --tag extract --latest 1 --json 2>/dev/null | grep -o '"time":"[^"]*"' | head -n 1 | cut -d'"' -f4)" ||
+  # all of them, newest last: `--latest 1` means one per folder, and every dump comes from its
+  # own temporary folder
+  latest="$(restic snapshots --tag extract --json 2>/dev/null | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -n 1)" ||
     fail "the backup repository can't be read (wrong RESTIC_PASSWORD or repository missing?)"
   [ -n "$latest" ] || fail "there are no backups yet"
   age_hours=$(( ( $(date +%s) - $(date -d "$latest" +%s) ) / 3600 ))
@@ -69,6 +71,8 @@ grep -q "Dump completed" "$dump" || die "The database dump looks incomplete; no 
 
 say "Saving encrypted backup"
 restic backup --tag extract --host extract "$dump" --quiet
-restic forget --tag extract --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune --quiet
+# grouped by host only: grouped by folder too (the default), every backup is the only one in its
+# group and none is ever removed
+restic forget --tag extract --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune --quiet
 echo "Backup done at $(date -u '+%F %T UTC'). Backups:"
 restic snapshots --tag extract --compact | tail -n 4
