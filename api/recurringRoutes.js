@@ -2,7 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { query } from "../db-connections.js";
 import { requireSetUpUser } from "./currentUser.js";
-import { generateDueRecurring, periodOf } from "./recurring.js";
+import { periodOf, refreshRecurring } from "./recurring.js";
 import { asyncRoute, checkCategory, parseOr400 } from "./validate.js";
 import { recurringSchema } from "../shared/schemas.js";
 
@@ -40,7 +40,7 @@ recurringRouter.post(
       "INSERT INTO recurring_transaction (recurring_uuid, user_id, transaction_type, name, amount, category, note, day_of_month, active, start_period, created_timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [uuid, req.currentUser.user_id, body.transaction_type, body.name, body.amount, body.category, body.note, body.day_of_month, body.active, body.start_period || periodOf(now), now]
     );
-    await generateDueRecurring(query, req.currentUser.user_id, now);
+    await refreshRecurring(query, req.currentUser.user_id);
     res.status(200).json(await findRule(uuid, req.currentUser.user_id));
   })
 );
@@ -68,7 +68,7 @@ recurringRouter.put(
         req.params.uuid, req.currentUser.user_id,
       ]
     );
-    await generateDueRecurring(query, req.currentUser.user_id, now);
+    await refreshRecurring(query, req.currentUser.user_id);
     res.json(await findRule(req.params.uuid, req.currentUser.user_id));
   })
 );

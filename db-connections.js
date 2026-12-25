@@ -11,7 +11,9 @@ export const poolOptions = () => ({
   decimalNumbers: true,
 });
 
-const pool = mysql.createPool({ ...poolOptions(), connectionLimit: 10 });
+// Up to 10 connections when busy; each one costs the database memory, so only 2 stay open
+// after a quiet minute.
+const pool = mysql.createPool({ ...poolOptions(), connectionLimit: 10, maxIdle: 2, idleTimeout: 60_000 });
 
 // Make NOW() / CURRENT_TIMESTAMP use UTC as well.
 pool.pool.on("connection", (conn) => conn.query("SET time_zone = '+00:00'"));

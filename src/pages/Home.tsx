@@ -14,8 +14,8 @@ import RecurringSuggestions from "../components/RecurringSuggestions";
 import TransactionTable from "../components/TransactionTable";
 import UnusualTransactions from "../components/UnusualTransactions";
 import { useCurrentUser } from "../context/UserContext";
+import { useTransactionData } from "../context/TransactionData";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
-import { useRecurringRules } from "../hooks/useRecurringRules";
 import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 import type { Upcoming } from "../lib/types";
@@ -37,7 +37,7 @@ const Home = () => {
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
   const previous = useMonthTransactions(month.subtract(1, "month"));
 
-  const recurring = useRecurringRules();
+  const { rules, rulesLoading } = useTransactionData();
 
   const isCurrentMonth = month.isSame(dayjs(), "month");
   const expenses = expensesOf(transactions);
@@ -53,10 +53,10 @@ const Home = () => {
   // bills and salary that haven't come yet; those still due this month aren't free to spend
   const upcoming: Upcoming[] = useMemo(
     () =>
-      (upcomingFrom(recurring.rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
+      (upcomingFrom(rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
         (u) => !isIgnored(u.name, ignoreRules)
       ),
-    [recurring.rules, ignoreRules]
+    [rules, ignoreRules]
   );
   const billsToCome = isCurrentMonth ? upcoming.filter((u) => u.type === "expense" && dayjs(u.date).isSame(month, "month")) : [];
 
@@ -70,7 +70,7 @@ const Home = () => {
       <MonthHeader title={`Hello, ${firstName}`} month={month} onMonthChange={setMonth} />
 
       <Box key={month.format("YYYY-MM")} className={slideClass(direction)}>
-      {loading || recurring.loading ? (
+      {loading || rulesLoading ? (
         <Center py="xl">
           <Loader />
         </Center>

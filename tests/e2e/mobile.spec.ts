@@ -174,6 +174,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     // the welcome and "Added" messages would sit over the list
     for (const close of await page.locator(".mantine-Notification-closeButton").all()) await close.click();
     await nav(page).getByRole("link", { name: "Transactions" }).click();
+    // Home lists the same transaction, so wait for the page to change
+    await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
     const row = page.getByTestId("transaction-item").filter({ hasText: "Bubble tea" });
     await expect(row).toBeVisible();
 

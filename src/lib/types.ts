@@ -18,7 +18,6 @@ export type TransactionType = "expense" | "income";
 export interface TransactionRow {
   transaction_uuid: string;
   transaction_type?: TransactionType;
-  user_id: number;
   transaction_name: string;
   transaction_amount: number | string;
   transaction_details: JsonColumn<TransactionDetails>;

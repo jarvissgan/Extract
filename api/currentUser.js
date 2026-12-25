@@ -1,4 +1,5 @@
 import { query } from "../db-connections.js";
+import { TtlCache } from "./cache.js";
 
 // Identifies the signed-in user from the Auth0 user ID (`sub`) in their access token.
 //
@@ -6,7 +7,13 @@ import { query } from "../db-connections.js";
 // provider can't move data between accounts. The email is only fetched from Auth0
 // (/userinfo) for users without an account yet, and to link accounts created before
 // `sub` was stored.
-const emailBySub = new Map();
+const emailBySub = new TtlCache({ max: 500, ttlMs: 60 * 60_000 });
+
+// Opening the app sends several requests at once, and each needs to know who's asking. The
+// account is remembered briefly so that's one database lookup, not one per request.
+// Routes that change an account call forgetUser().
+const accountBySub = new TtlCache({ max: 500, ttlMs: 60_000 });
+export const forgetUser = (sub) => accountBySub.delete(sub);
 
 const issuerBaseURL = () => (process.env.AUTH0_ISSUER_BASE_URL || "").replace(/\/+$/, "");
 
@@ -15,7 +22,8 @@ export async function fetchEmail(req) {
   if (req.devEmail) return req.devEmail;
 
   const sub = req.auth.payload.sub;
-  if (emailBySub.has(sub)) return emailBySub.get(sub);
+  const known = emailBySub.get(sub);
+  if (known) return known;
 
   const res = await fetch(`${issuerBaseURL()}/userinfo`, {
     headers: { Authorization: req.headers.authorization },
@@ -43,34 +51,35 @@ const parsePreferences = (raw) => {
 const findBySub = (sub) =>
   query("SELECT user_id, user_sqid, email, preference_json FROM users WHERE auth_sub = ?", [sub]);
 
-// Sets req.currentUser = { sub, email, user_id, user_sqid, preferences }.
-// user_id / user_sqid are null until the account has been set up.
-export async function resolveCurrentUser(req, res, next) {
-  try {
-    const sub = req.auth.payload.sub;
-    let [row] = await findBySub(sub);
-
-    if (!row) {
-      const email = await fetchEmail(req);
-      // account created before auth_sub existed: link it to this login
-      const linked = await query(
-        "UPDATE users SET auth_sub = ? WHERE email = ? AND auth_sub IS NULL",
-        [sub, email]
-      );
-      if (linked.affectedRows) [row] = await findBySub(sub);
-      if (!row) {
-        req.currentUser = { sub, email, user_id: null, user_sqid: null, preferences: {} };
-        return next();
-      }
-    }
-
-    req.currentUser = {
+// The account for a login, or undefined if it hasn't been set up yet.
+const findAccount = async (req, sub) => {
+  let [row] = await findBySub(sub);
+  if (!row) {
+    // account created before auth_sub existed: link it to this login
+    const linked = await query("UPDATE users SET auth_sub = ? WHERE email = ? AND auth_sub IS NULL", [
+      sub,
+      await fetchEmail(req),
+    ]);
+    if (linked.affectedRows) [row] = await findBySub(sub);
+  }
+  return (
+    row && {
       sub,
       email: row.email,
       user_id: row.user_id,
       user_sqid: row.user_sqid,
       preferences: parsePreferences(row.preference_json),
-    };
+    }
+  );
+};
+
+// Sets req.currentUser = { sub, email, user_id, user_sqid, preferences }.
+// user_id / user_sqid are null until the account has been set up.
+export async function resolveCurrentUser(req, res, next) {
+  try {
+    const sub = req.auth.payload.sub;
+    const account = await accountBySub.load(sub, async () => ({ value: await findAccount(req, sub) }));
+    req.currentUser = account ?? { sub, email: await fetchEmail(req), user_id: null, user_sqid: null, preferences: {} };
     next();
   } catch (err) {
     // Database problems (e.g. a missing column) are server errors, not "not signed in";

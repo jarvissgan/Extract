@@ -323,6 +323,7 @@ const RecurringSection = () => {
       onConfirm: async () => {
         await api.delete(`/recurring/${rule.recurring_uuid}`);
         await load();
+        notifyTransactionsChanged(); // Home's list of bills to come
       },
     });
 

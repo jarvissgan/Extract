@@ -679,3 +679,50 @@ test("an unusually big expense is flagged on Home and its page, until marked as 
   await page.goBack();
   await expect(page.getByLabel("Unusual transactions")).toBeHidden();
 });
+
+test("pages share one copy of recent transactions, refreshed when it's a minute old", async ({ page }) => {
+  await signUp(page, "shared", "500");
+  await addTransaction(page, "Groceries", "40");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$460.00");
+  await page.waitForLoadState("networkidle");
+
+  const lists: string[] = [];
+  let auth = "";
+  page.on("request", (r) => {
+    if (r.method() !== "GET" || !/\/api\/transaction\/user\//.test(r.url())) return;
+    lists.push(r.url());
+    auth = r.headers().authorization;
+  });
+  const open = (name: string) => page.locator(".mantine-AppShell-navbar a").filter({ hasText: name }).click();
+
+  await page.reload();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$460.00");
+  await page.waitForLoadState("networkidle");
+  expect(lists).toHaveLength(1);
+
+  // moving around doesn't ask again
+  await open("Transactions");
+  await expect(page.getByRole("row", { name: /Groceries/ })).toBeVisible();
+  await open("Reports");
+  await expect(page.getByText("Income vs spending")).toBeVisible();
+  await open("Home");
+  await expect(page.getByTestId("left-to-spend")).toBeVisible();
+  expect(lists).toHaveLength(1);
+
+  // added on another device: picked up when a page is opened a minute later
+  const added = await page.request.post(lists[0].replace(/transaction\/user.*/, "transaction"), {
+    headers: { Authorization: auth },
+    data: { transaction_name: "From my phone", transaction_amount: 10, transaction_details: { category: "food" } },
+  });
+  expect(added.ok()).toBe(true);
+  await page.clock.setFixedTime(new Date(Date.now() + 61_000));
+  await open("Transactions");
+  await expect(page.getByRole("row", { name: /From my phone/ })).toBeVisible();
+
+  // a refresh that fails (offline) keeps the page as it was
+  await page.route("**/transaction/user/**", (route) => route.abort());
+  await page.clock.setFixedTime(new Date(Date.now() + 200_000));
+  await open("Home");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$450.00");
+  await expect(page.getByText("Couldn't load your transactions")).toBeHidden();
+});

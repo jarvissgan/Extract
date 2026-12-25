@@ -4,12 +4,9 @@ import { notifications } from "@mantine/notifications";
 import { IconRepeat } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import api from "../lib/api";
-import { toTransaction } from "../lib/transactions";
-import type { RecurringRule, TransactionRow } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
+import { useTransactionData } from "../context/TransactionData";
 import { findRecurring } from "../../shared/recurringDetect.js";
-
-const LOOKBACK_MONTHS = 6;
 
 // "Not recurring" answers are kept on this device, per account.
 const dismissedKey = (sqid: string) => `extract.recurring.dismissed.${sqid}`;
@@ -36,56 +33,27 @@ interface Suggestion {
 // Transactions from the last few months that look like monthly bills, subscriptions or
 // salary, with a button to make each one recurring. Shows nothing when there are none.
 const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => void; withCard?: boolean }) => {
-  const { sqid, transactionsVersion, categories, ignoreRules, formatMoney, notifyTransactionsChanged } = useCurrentUser();
-  const [rows, setRows] = useState<TransactionRow[]>([]);
-  const [rules, setRules] = useState<RecurringRule[]>([]);
+  const { transactions, rules } = useTransactionData();
+  const { sqid, categories, formatMoney, notifyTransactionsChanged } = useCurrentUser();
+  const today = dayjs().endOf("day").toISOString();
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
-  // rules change only here or in Settings (which passes onAdded), so they load once;
-  // transactions reload whenever one is added, edited or deleted
-  const [rulesVersion, setRulesVersion] = useState(0);
   useEffect(() => {
-    if (!sqid) return;
-    let cancelled = false;
-    api
-      .get<RecurringRule[]>("/recurring")
-      .then((r) => !cancelled && setRules(r.data))
-      .catch(() => {}); // only a suggestion; stay quiet if it can't load
-    return () => {
-      cancelled = true;
-    };
-  }, [sqid, rulesVersion]);
-
-  useEffect(() => {
-    if (!sqid) return;
-    let cancelled = false;
-    setDismissed(readDismissed(sqid));
-    const params = {
-      startDate: dayjs().subtract(LOOKBACK_MONTHS, "month").startOf("month").toISOString(),
-      endDate: dayjs().endOf("day").toISOString(),
-    };
-    api
-      .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params })
-      .then((t) => !cancelled && setRows(t.data))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [sqid, transactionsVersion]);
+    if (sqid) setDismissed(readDismissed(sqid));
+  }, [sqid]);
 
   const suggestions: Suggestion[] = useMemo(
     () =>
       findRecurring(
-        rows
-          .map((r) => toTransaction(r, ignoreRules))
+        transactions
           // e.g. a monthly transfer to your own savings account: ignored on purpose
-          .filter((t) => !t.ignored)
+          .filter((t) => !t.ignored && t.createdAt <= today)
           .map((t) => ({ ...t, date: t.createdAt })),
         rules,
         { dismissed }
       ),
-    [rows, rules, dismissed, ignoreRules]
+    [transactions, rules, dismissed, today]
   );
 
   const dismiss = useCallback(
@@ -110,7 +78,6 @@ const RecurringSuggestions = ({ onAdded, withCard = true }: { onAdded?: () => vo
         start_period: dayjs(s.next_date).format("YYYY-MM"),
       });
       notifications.show({ message: `“${s.name}” will be added every month.`, color: "green" });
-      setRulesVersion((v) => v + 1);
       notifyTransactionsChanged();
       onAdded?.();
     } catch {

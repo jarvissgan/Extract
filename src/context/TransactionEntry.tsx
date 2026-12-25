@@ -1,10 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { Button, Group, Text } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import api from "../lib/api";
-import { parseJson, type TransactionDetails, type TransactionType } from "../lib/types";
+import type { TransactionType } from "../lib/types";
 import { useCurrentUser } from "./UserContext";
+import { useTransactionData } from "./TransactionData";
+import { buildSuggestions } from "../../shared/suggestions.js";
 import AddTransactionModal from "../components/AddTransactionModal";
 
 export interface Suggestion {
@@ -24,14 +26,6 @@ export interface EntryPrefill {
   note?: string;
 }
 
-interface SuggestionRow {
-  name: string;
-  type: TransactionType;
-  amount: number | string;
-  details: string | TransactionDetails | null;
-  uses: number;
-}
-
 interface TransactionEntryValue {
   openAdd: (prefill?: EntryPrefill) => void;
   suggestions: Suggestion[];
@@ -42,40 +36,12 @@ interface TransactionEntryValue {
 const TransactionEntryContext = createContext<TransactionEntryValue | null>(null);
 
 export const TransactionEntryProvider = ({ children }: { children: ReactNode }) => {
-  const { status, transactionsVersion, notifyTransactionsChanged } = useCurrentUser();
+  const { status, notifyTransactionsChanged } = useCurrentUser();
+  const { transactions } = useTransactionData();
+  const suggestions: Suggestion[] = useMemo(() => buildSuggestions(transactions), [transactions]);
   const [opened, setOpened] = useState(false);
   const [prefill, setPrefill] = useState<EntryPrefill | undefined>();
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const ready = status === "ready";
-
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    api
-      .get<SuggestionRow[]>("/transaction/suggestions")
-      .then((res) => {
-        if (cancelled) return;
-        setSuggestions(
-          res.data.map((r) => {
-            const details = parseJson(r.details, {} as TransactionDetails);
-            return {
-              name: r.name,
-              type: r.type === "income" ? "income" : "expense",
-              amount: Number(r.amount),
-              category: details.category || "other",
-              note: details.transaction_note || "",
-              uses: Number(r.uses),
-            };
-          })
-        );
-      })
-      .catch(() => {
-        // suggestions are a nice-to-have
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, transactionsVersion]);
 
   const openAdd = useCallback((next?: EntryPrefill) => {
     setPrefill(next);

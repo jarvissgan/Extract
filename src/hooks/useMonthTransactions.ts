@@ -6,6 +6,7 @@ import { expensesOf, incomeOf, sumAmounts, toTransaction } from "../lib/transact
 import type { Transaction, TransactionRow } from "../lib/types";
 import { usePageSwipe } from "./usePageSwipe";
 import { useCurrentUser } from "../context/UserContext";
+import { useTransactionData } from "../context/TransactionData";
 
 // Where a transaction link was opened from (page + ?month=), so Back returns there.
 export const useFromHere = () => {
@@ -52,28 +53,41 @@ export const useSelectedMonth = () => {
   return { month, setMonth, direction: moved.direction, swipe };
 };
 
-// Loads the signed-in user's transactions between two local-time instants.
+// The signed-in user's transactions between two local-time instants. The last six months come
+// from the shared copy (TransactionData); ranges that go further back are fetched here.
 export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
   const { sqid, transactionsVersion, ignoreRules } = useCurrentUser();
-  const [rows, setRows] = useState<TransactionRow[]>([]);
-  // ignore rules apply straight away, without refetching
-  const transactions: Transaction[] = useMemo(() => rows.map((r) => toTransaction(r, ignoreRules)), [rows, ignoreRules]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
+  const shared = useTransactionData();
+  const { refreshIfStale } = shared;
   // exact instants, so the server (which stores UTC) filters on the user's local time
   const startDate = start.toISOString();
   const endDate = end.toISOString();
+  const isShared = startDate >= shared.start && endDate <= shared.end;
+
+  const [rows, setRows] = useState<TransactionRow[]>([]);
+  const [fetching, setFetching] = useState(true);
+  const [failed, setFailed] = useState(false);
   // the spinner only for a new range; a refresh after an add or edit keeps the page (and
   // anything being typed into it) on screen
   const shownRange = useRef("");
 
   useEffect(() => {
+    if (isShared) refreshIfStale();
+  }, [isShared, startDate, endDate, refreshIfStale]);
+
+  useEffect(() => {
     if (!sqid) return;
+    if (isShared) {
+      // let go of an older range once it's no longer shown
+      shownRange.current = "";
+      setRows((prev) => (prev.length ? [] : prev));
+      setFetching(true);
+      return;
+    }
     let cancelled = false;
     const range = `${sqid}|${startDate}|${endDate}`;
-    if (shownRange.current !== range) setLoading(true);
-    setError(false);
+    if (shownRange.current !== range) setFetching(true);
+    setFailed(false);
 
     api
       .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params: { startDate, endDate } })
@@ -84,16 +98,27 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
       })
       .catch((err) => {
         console.error(`Unable to load transactions for ${sqid}`, err);
-        if (!cancelled) setError(true);
+        if (!cancelled) setFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setFetching(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [sqid, startDate, endDate, transactionsVersion]);
+  }, [sqid, isShared, startDate, endDate, transactionsVersion]);
+
+  const transactions: Transaction[] = useMemo(
+    () =>
+      isShared
+        ? shared.transactions.filter((t) => t.createdAt >= startDate && t.createdAt <= endDate)
+        : // ignore rules apply straight away, without refetching
+          rows.map((r) => toTransaction(r, ignoreRules)),
+    [isShared, shared.transactions, startDate, endDate, rows, ignoreRules]
+  );
+  const loading = isShared ? shared.loading : fetching;
+  const error = isShared ? shared.error : failed;
 
   const spent = sumAmounts(expensesOf(transactions));
   const income = sumAmounts(incomeOf(transactions));
