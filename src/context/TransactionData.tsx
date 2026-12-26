@@ -15,6 +15,7 @@ interface Loaded {
   start: string;
   end: string;
   list: Transaction[];
+  at: number;
 }
 
 interface TransactionData {
@@ -25,9 +26,12 @@ interface TransactionData {
   transactions: Transaction[];
   loading: boolean;
   error: boolean;
-  // monthly bills and salary; empty if they couldn't be loaded
+  // when they were loaded (ms), i.e. up to when due bills are among them; now, until they are
+  loadedAt: number;
+  // monthly bills and salary; empty if they couldn't be loaded, and rulesError lets pages say so
   rules: RecurringRule[];
   rulesLoading: boolean;
+  rulesError: boolean;
   refreshIfStale: () => void;
 }
 
@@ -47,7 +51,7 @@ export const TransactionDataProvider = ({ children }: { children: ReactNode }) =
   const [range, setRange] = useState(currentWindow);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
-  const [rules, setRules] = useState<{ sqid: string; list: RecurringRule[] } | null>(null);
+  const [rules, setRules] = useState<{ sqid: string; list: RecurringRule[]; failed?: boolean } | null>(null);
   const [refreshes, setRefreshes] = useState(0);
   const fetchedAt = useRef(0); // 0: not asked for yet
   const { start, end } = range;
@@ -65,7 +69,7 @@ export const TransactionDataProvider = ({ children }: { children: ReactNode }) =
     setError(false);
     api
       .get<TransactionRow[]>(`/transaction/user/${sqid}`, { params: { startDate: start, endDate: end } })
-      .then((res) => !cancelled && setLoaded({ sqid, start, end, list: res.data.map((r) => toTransaction(r)) }))
+      .then((res) => !cancelled && setLoaded({ sqid, start, end, list: res.data.map((r) => toTransaction(r)), at: Date.now() }))
       .catch((err) => {
         console.error(`Unable to load transactions for ${sqid}`, err);
         if (cancelled) return;
@@ -78,7 +82,7 @@ export const TransactionDataProvider = ({ children }: { children: ReactNode }) =
       .catch((err) => {
         console.error("Unable to load recurring transactions", err);
         // pages work without them
-        if (!cancelled) setRules((prev) => (prev?.sqid === sqid ? prev : { sqid, list: [] }));
+        if (!cancelled) setRules((prev) => (prev?.sqid === sqid ? prev : { sqid, list: [], failed: true }));
       });
     return () => {
       cancelled = true;
@@ -117,8 +121,10 @@ export const TransactionDataProvider = ({ children }: { children: ReactNode }) =
       loading: !current && !error,
       // a failed refresh (say, a phone waking up offline) keeps showing what's there
       error: !current && error,
+      loadedAt: current?.at ?? Date.now(),
       rules: rules && rules.sqid === sqid ? rules.list : [],
       rulesLoading: rules?.sqid !== sqid,
+      rulesError: rules?.sqid === sqid && !!rules.failed,
       refreshIfStale,
     }),
     [start, end, transactions, current, error, rules, sqid, refreshIfStale]

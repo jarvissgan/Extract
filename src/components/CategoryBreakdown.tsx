@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { Box, Button, Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Box, Button, Card, Group, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
+import type { Dayjs } from "dayjs";
+import { Link } from "react-router";
 import { useCurrentUser } from "../context/UserContext";
 import type { Transaction } from "../lib/types";
 import { expensesOf, sumAmounts } from "../lib/transactions";
 
 // Where the month's money went, largest first. A category with a budget shows its bar
 // against that budget (amber near it, red over it); the rest are compared with the
-// biggest category.
+// biggest category. Each row opens its transactions.
 // compact: one column, for a narrow side panel
-const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Transaction[]; compact?: boolean }) => {
-  const { categories, categoryBudgets, formatMoney } = useCurrentUser();
+const CategoryBreakdown = ({ transactions, month, compact = false }: { transactions: Transaction[]; month: Dayjs; compact?: boolean }) => {
+  const { sqid, categories, categoryBudgets, formatMoney } = useCurrentUser();
   const expenses = expensesOf(transactions);
   const rows = categories
     .map((c) => {
@@ -33,23 +35,30 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
       {rows.length === 0 ? (
         <Text c="dimmed">Nothing spent yet this month. Add a transaction and it shows up here by category.</Text>
       ) : (
-        <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="xl" verticalSpacing="sm">
+        <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="xl" verticalSpacing={{ base: 0, sm: "sm" }}>
           {shown.map((r) => {
             const percent = r.budget ? (r.spent / r.budget) * 100 : (r.spent / biggest) * 100;
             const barColor = !r.budget
               ? `var(--mantine-color-${r.color.replace(".", "-")})`
-              : percent >= 100
+              : percent > 100
                 ? "var(--mantine-color-red-filled)"
                 : percent >= 80
                   ? "var(--mantine-color-yellow-filled)"
                   : "var(--mantine-primary-color-filled)";
             return (
-              <Stack key={r.key} gap={4} data-testid="category-row">
-                <Group justify="space-between" gap="xs" wrap="nowrap">
+              <UnstyledButton
+                key={r.key}
+                component={Link}
+                to={`/transactions/${sqid}?month=${month.format("YYYY-MM")}&category=${r.key}`}
+                data-testid="category-row"
+                mih={{ base: 44, sm: 0 }}
+                style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 4 }}
+              >
+                <Group justify="space-between" gap="xs" wrap="nowrap" w="100%">
                   <Text size="sm" fw={500} truncate>
                     {r.label}
                   </Text>
-                  <Text size="sm" className="tabular" c={r.budget && percent >= 100 ? "red" : undefined} style={{ flexShrink: 0 }}>
+                  <Text size="sm" className="tabular" c={r.budget && percent > 100 ? "red" : undefined} style={{ flexShrink: 0 }}>
                     {formatMoney(r.spent)}
                     {r.budget && (
                       <Text span c="dimmed">
@@ -61,6 +70,7 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
                 </Group>
                 <Box
                   h={6}
+                  w="100%"
                   style={{ borderRadius: 999, background: "var(--mantine-color-default-border)", overflow: "hidden" }}
                   role="progressbar"
                   aria-label={r.budget ? `${r.label} budget used` : `${r.label} share of spending`}
@@ -68,7 +78,7 @@ const CategoryBreakdown = ({ transactions, compact = false }: { transactions: Tr
                 >
                   <Box h="100%" w={`${Math.min(100, percent)}%`} style={{ background: barColor, borderRadius: 999 }} />
                 </Box>
-              </Stack>
+              </UnstyledButton>
             );
           })}
         </SimpleGrid>

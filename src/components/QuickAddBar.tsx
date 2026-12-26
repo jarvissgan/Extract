@@ -18,7 +18,8 @@ const QuickAddBar = () => {
   const { sqid, categories, rules, formatMoney, notifyTransactionsChanged } = useCurrentUser();
   const { suggestions, confirmAdded } = useTransactionEntry();
   const [value, setValue] = useState("");
-  const [saving, setSaving] = useState(false);
+  // the text being saved; something new can be typed and added meanwhile
+  const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -74,7 +75,7 @@ const QuickAddBar = () => {
     }
 
     const submitted = value;
-    setSaving(true);
+    setSaving(submitted);
     try {
       const res = await api.post<{ transaction_uuid: string }>("/transaction", { sqid, ...body.data });
       confirmAdded(res.data.transaction_uuid, `${name} · ${type === "income" ? "+" : ""}${formatMoney(amount!)}`);
@@ -85,7 +86,7 @@ const QuickAddBar = () => {
     } catch {
       notifications.show({ message: "Couldn't add that. Try again later.", color: "red" });
     } finally {
-      setSaving(false);
+      setSaving((current) => (current === submitted ? null : current));
     }
   };
 
@@ -107,7 +108,7 @@ const QuickAddBar = () => {
           rightSectionWidth={showPreview ? 44 : 60}
           rightSection={
             showPreview ? (
-              <ActionIcon type="submit" variant="filled" size="lg" radius="md" loading={saving} aria-label="Add">
+              <ActionIcon type="submit" variant="filled" size="lg" radius="md" loading={saving === value} aria-label="Add">
                 <IconArrowRight size={18} />
               </ActionIcon>
             ) : (

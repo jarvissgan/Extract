@@ -20,7 +20,7 @@ import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 import type { Upcoming } from "../lib/types";
 import { isIgnored } from "../../shared/schemas.js";
-import { upcomingFrom } from "../../shared/upcoming.js";
+import { billsAmong, upcomingFrom } from "../../shared/upcoming.js";
 
 const DAYS_AHEAD = 30;
 
@@ -37,7 +37,7 @@ const Home = () => {
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
   const previous = useMonthTransactions(month.subtract(1, "month"));
 
-  const { rules, rulesLoading } = useTransactionData();
+  const { rules, rulesLoading, rulesError, loadedAt } = useTransactionData();
 
   const isCurrentMonth = month.isSame(dayjs(), "month");
   const expenses = expensesOf(transactions);
@@ -50,18 +50,20 @@ const Home = () => {
   );
   const change = previousSoFar > 0 ? ((spent - previousSoFar) / previousSoFar) * 100 : null;
 
-  // bills and salary that haven't come yet; those still due this month aren't free to spend
+  // Bills and salary that haven't come yet; those still due this month aren't free to spend.
+  // Counted from when the transactions were loaded, not from now: a bill that has come due since
+  // isn't among them yet, and once it is it leaves this list, so it's never counted twice or missed.
   const upcoming: Upcoming[] = useMemo(
     () =>
-      (upcomingFrom(rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
+      (upcomingFrom(rules, new Date(loadedAt), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
         (u) => !isIgnored(u.name, ignoreRules)
       ),
-    [rules, ignoreRules]
+    [rules, loadedAt, ignoreRules]
   );
   const billsToCome = isCurrentMonth ? upcoming.filter((u) => u.type === "expense" && dayjs(u.date).isSame(month, "month")) : [];
 
   const overCategories = Object.entries(categoryBudgets)
-    .filter(([key, budget]) => budget > 0 && sumAmounts(expenses.filter((t) => t.category === key)) >= budget)
+    .filter(([key, budget]) => budget > 0 && sumAmounts(expenses.filter((t) => t.category === key)) > budget)
     .map(([key]) => findCategory(categories, key).label);
 
   return (
@@ -84,9 +86,10 @@ const Home = () => {
               <BudgetPace
                 month={month}
                 spent={spent}
-                bills={sumAmounts(expenses.filter((t) => t.recurring))}
+                bills={sumAmounts(billsAmong(expenses, rules))}
                 toCome={billsToCome.reduce((sum, b) => sum + b.amount, 0)}
                 toComeCount={billsToCome.length}
+                billsMissing={isCurrentMonth && rulesError}
                 overCategories={overCategories}
               />
               <QuickAddBar />
@@ -116,9 +119,9 @@ const Home = () => {
 
               <UnusualTransactions transactions={transactions} />
 
-              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} />}
+              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} rules={rules} />}
               {!wide && isCurrentMonth && <RecurringSuggestions />}
-              {!wide && <CategoryBreakdown transactions={transactions} />}
+              {!wide && <CategoryBreakdown transactions={transactions} month={month} />}
 
               <TransactionTable transactions={transactions} emptyText={`No transactions in ${month.format("MMMM YYYY")} yet.`} />
             </Stack>
@@ -126,8 +129,8 @@ const Home = () => {
           {wide && (
             <Grid.Col span={4}>
               <Stack gap="md" pos="sticky" top={76}>
-                <CategoryBreakdown transactions={transactions} compact />
-                {isCurrentMonth && <ComingUp upcoming={upcoming} />}
+                <CategoryBreakdown transactions={transactions} month={month} compact />
+                {isCurrentMonth && <ComingUp upcoming={upcoming} rules={rules} />}
                 {isCurrentMonth && <RecurringSuggestions />}
               </Stack>
             </Grid.Col>

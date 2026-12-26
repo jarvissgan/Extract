@@ -579,6 +579,117 @@ test("bills still to come are set aside from what's left to spend, and listed", 
   await expect(page.getByTestId("left-to-spend")).toHaveText("$50.00");
 });
 
+test("a bill stops being set aside once it's due, in a page left open", async ({ page }) => {
+  const now = new Date();
+  // bills are added at 12:00 UTC
+  const on28th = (hour: number, minute: number, second = 0) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 28, hour, minute, second));
+  await page.clock.setFixedTime(on28th(11, 59, 50));
+  await page.route("**/recurring", (route) =>
+    route.fulfill({
+      json: [{ recurring_uuid: "rent", transaction_type: "expense", name: "Rent", amount: "300.00", category: "other", note: null, day_of_month: 28, active: 1, start_period: "2020-01", last_generated_period: null }],
+    })
+  );
+  await signUp(page, "leftopen", "1000");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$700.00");
+
+  const thereAndBack = async () => {
+    await page.getByRole("button", { name: "Previous month" }).click();
+    await expect(page.getByText("Left over", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(page.getByText(/^Left to spend/)).toBeVisible(); // this month again
+  };
+  // just due, but the transactions on screen are from before it: still set aside
+  await page.clock.setFixedTime(on28th(12, 0, 10));
+  await thereAndBack();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$700.00");
+
+  // loaded again since, even if the bills themselves can't be: no longer set aside
+  await page.unroute("**/recurring");
+  await page.route("**/recurring", (route) => route.abort());
+  await page.clock.setFixedTime(on28th(13, 0));
+  await thereAndBack();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$1,000.00");
+});
+
+test("Home says so when recurring bills can't load, and gives one figure when over budget", async ({ page }) => {
+  const now = new Date();
+  await page.clock.setFixedTime(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 10, 3)));
+  let fail = true;
+  await page.route("**/recurring", (route) =>
+    fail
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({
+          json: [{ recurring_uuid: "rent", transaction_type: "expense", name: "Rent", amount: "300.00", category: "other", note: null, day_of_month: 28, active: 1, start_period: "2020-01", last_generated_period: null }],
+        })
+  );
+  await signUp(page, "billsfail", "1000");
+  await expect(page.getByText(/recurring bills couldn't be loaded/)).toBeVisible();
+
+  fail = false;
+  await addTransaction(page, "Laptop", "1100");
+  await expect(page.getByText(/recurring bills couldn't be loaded/)).toHaveCount(0);
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$100.00");
+  await expect(page.getByText(/\$100\.00 more than your \$1,000\.00 budget this month\. \$300\.00 is still due for a bill this month\./)).toBeVisible();
+});
+
+test("a repeating bill can be edited, and its first month counts as a bill", async ({ page }) => {
+  await signUp(page, "editbill", "1000");
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  const add = page.getByRole("dialog", { name: "Add transaction" });
+  await expect(add.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await add.getByRole("textbox", { name: "Name" }).fill("Rent");
+  await add.getByLabel("Amount").fill("700");
+  await add.getByLabel(/Repeat monthly/).check();
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(add).toBeHidden();
+  // 700 of 1000 is a fixed bill, so it isn't overspending on any day of the month
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$300.00");
+  await expect(page.getByText("On pace.")).toBeVisible();
+
+  await page.getByText("Settings", { exact: true }).click();
+  await page.getByRole("tab", { name: "Recurring" }).click();
+  await page.getByRole("button", { name: "Edit Rent" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit recurring transaction" });
+  await expect(edit.getByRole("textbox", { name: "Name" })).toHaveValue("Rent");
+  await edit.getByLabel("Amount").fill("750");
+  await edit.getByLabel("Day of month").fill("3");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByRole("row", { name: /Rent.*\$750\.00.*3/ })).toBeVisible();
+});
+
+test("search covers all months, and a category on Home opens its transactions", async ({ page }) => {
+  await signUp(page, "allmonths");
+  const now = new Date();
+  const monthsAgo = (n: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 10)).toISOString().slice(0, 10);
+  await page.getByText("Transactions", { exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const csv = ["date,name,amount,category", `${monthsAgo(1)},Dentist,80,Health`, `${monthsAgo(3)},Dentist,120,Health`, `${monthsAgo(1)},Lunch,9,Food & dining`].join("\n");
+  await page.locator('input[type="file"]').setInputFiles({ name: "t.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("dialog").getByRole("button", { name: "Import 3 transactions" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(2); // jumps to last month
+
+  await page.getByLabel("Search transactions").fill("dentist");
+  await expect(page.getByText(/1 match in/)).toBeVisible();
+  await page.getByRole("button", { name: "Search all months" }).click();
+  await expect(page.getByText("2 matches in all months")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "$200.00" })).toBeVisible();
+  await page.getByRole("button", { name: /^Only / }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+
+  // Home's categories open the month's transactions in that category, and Back keeps the filter
+  await page.getByText("Home", { exact: true }).click();
+  await page.getByTestId("category-row").filter({ hasText: "Food & dining" }).click();
+  await expect(page).toHaveURL(/category=food/);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("link", { name: "Lunch" }).click();
+  await expect(page.getByRole("heading", { name: "Transaction details" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/category=food/);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+});
+
 test("a name can be left out of totals every month, and counted again from Settings", async ({ page }) => {
   await signUp(page, "ignore", "100");
   await addTransaction(page, "Groceries", "40");

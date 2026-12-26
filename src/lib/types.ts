@@ -86,6 +86,7 @@ export interface RecurringRule {
 // a bill or salary a recurring rule will add (shared/upcoming.js)
 export interface Upcoming {
   key: string;
+  rule: string; // its recurring_uuid
   type: TransactionType;
   name: string;
   amount: number;

@@ -54,8 +54,9 @@ export const useSelectedMonth = () => {
 };
 
 // The signed-in user's transactions between two local-time instants. The last six months come
-// from the shared copy (TransactionData); ranges that go further back are fetched here.
-export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
+// from the shared copy (TransactionData); ranges that go further back are fetched here, once
+// `enabled`.
+export const useRangeTransactions = (start: Dayjs, end: Dayjs, enabled = true) => {
   const { sqid, transactionsVersion, ignoreRules } = useCurrentUser();
   const shared = useTransactionData();
   const { refreshIfStale } = shared;
@@ -76,7 +77,7 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
   }, [isShared, startDate, endDate, refreshIfStale]);
 
   useEffect(() => {
-    if (!sqid) return;
+    if (!sqid || !enabled) return;
     if (isShared) {
       // let go of an older range once it's no longer shown
       shownRange.current = "";
@@ -107,7 +108,7 @@ export const useRangeTransactions = (start: Dayjs, end: Dayjs) => {
     return () => {
       cancelled = true;
     };
-  }, [sqid, isShared, startDate, endDate, transactionsVersion]);
+  }, [sqid, isShared, startDate, endDate, enabled, transactionsVersion]);
 
   const transactions: Transaction[] = useMemo(
     () =>

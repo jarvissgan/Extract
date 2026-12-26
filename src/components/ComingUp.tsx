@@ -6,7 +6,8 @@ import { Link } from "react-router";
 import { useCurrentUser } from "../context/UserContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useMotion } from "../hooks/useMotion";
-import type { Upcoming } from "../lib/types";
+import type { RecurringRule, Upcoming } from "../lib/types";
+import RecurringRuleModal from "./RecurringRuleModal";
 
 const LIMIT = 5;
 
@@ -16,13 +17,14 @@ const inDays = (date: Date) => {
 };
 
 // Bills and salary due in the next 30 days. On phones it's one line that opens on tap, so it
-// doesn't push the transactions further down.
-const ComingUp = ({ upcoming }: { upcoming: Upcoming[] }) => {
+// doesn't push the transactions further down. Tapping one edits it, e.g. for a new price.
+const ComingUp = ({ upcoming, rules }: { upcoming: Upcoming[]; rules: RecurringRule[] }) => {
   const { formatMoney } = useCurrentUser();
   const isMobile = useIsMobile();
   const { reduced } = useMotion();
   const [opened, setOpened] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [editing, setEditing] = useState<RecurringRule | null>(null);
   const listId = useId();
   if (!upcoming.length) return null;
 
@@ -39,14 +41,15 @@ const ComingUp = ({ upcoming }: { upcoming: Upcoming[] }) => {
     <>
       <Stack gap={0} mt="xs">
         {shown.map((u) => (
-          <Group
+          <UnstyledButton
             key={u.key}
-            wrap="nowrap"
-            gap="sm"
             py={8}
+            mih={44}
             style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}
             data-testid="upcoming-item"
+            onClick={() => setEditing(rules.find((r) => r.recurring_uuid === u.rule) ?? null)}
           >
+          <Group wrap="nowrap" gap="sm">
             <Stack gap={0} align="center" w={34} style={{ flexShrink: 0 }}>
               <Text fw={700} lh={1.1} className="tabular">
                 {dayjs(u.date).format("D")}
@@ -68,6 +71,7 @@ const ComingUp = ({ upcoming }: { upcoming: Upcoming[] }) => {
               {formatMoney(u.amount)}
             </Text>
           </Group>
+          </UnstyledButton>
         ))}
       </Stack>
       <Group justify="space-between" mt={4}>
@@ -75,11 +79,12 @@ const ComingUp = ({ upcoming }: { upcoming: Upcoming[] }) => {
           Manage
         </Anchor>
         {upcoming.length > LIMIT + 1 && (
-          <Button variant="subtle" size="sm" mr={-12} onClick={() => setShowAll((v) => !v)}>
+          <Button variant="subtle" size="sm" h={{ base: 44, sm: 36 }} mr={-12} onClick={() => setShowAll((v) => !v)}>
             {showAll ? "Show less" : `Show ${upcoming.length - LIMIT} more`}
           </Button>
         )}
       </Group>
+      <RecurringRuleModal rule={editing} onClose={() => setEditing(null)} />
     </>
   );
 
@@ -101,9 +106,15 @@ const ComingUp = ({ upcoming }: { upcoming: Upcoming[] }) => {
         <Group wrap="nowrap" gap="sm">
           <IconCalendarEvent size={20} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <Text size="sm" fw={600} truncate>
-              {next.name} {inDays(next.date)}
-            </Text>
+            {/* a long name shortens; when it's due always shows */}
+            <Group gap={4} wrap="nowrap">
+              <Text size="sm" fw={600} truncate>
+                {next.name}
+              </Text>
+              <Text size="sm" fw={600} style={{ flexShrink: 0 }}>
+                {inDays(next.date)}
+              </Text>
+            </Group>
             <Text size="xs" c="dimmed" truncate>
               {summary}
             </Text>

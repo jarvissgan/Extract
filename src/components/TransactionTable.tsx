@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Anchor, Badge, Box, Button, Card, Checkbox, CloseButton, ColorSwatch, Divider, Group, NativeSelect, Stack, Table, Text, ThemeIcon, Tooltip, UnstyledButton, useMantineTheme } from "@mantine/core";
 import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconCopy, IconEyeOff, IconReceipt, IconRepeat, IconSelector, IconTrash } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router";
-import { findCategory, formatWhen } from "../lib/transactions";
+import { findCategory, formatDate, formatWhen } from "../lib/transactions";
 import type { Transaction } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
 import { useUnusual } from "../context/UnusualContext";
@@ -26,6 +26,10 @@ interface Props {
   // pass both to show checkboxes for bulk actions
   selected?: Set<string>;
   onSelectedChange?: (selected: Set<string>) => void;
+  // show at most this many, after sorting
+  limit?: number;
+  // for lists covering more than one month: phones show the year instead of the time
+  withYear?: boolean;
 }
 
 // an expense much bigger than usual; the reason shows on hover and on the transaction's page
@@ -74,7 +78,7 @@ const SortHeader = ({
   );
 };
 
-const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange }: Props) => {
+const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange, limit, withYear = false }: Props) => {
   const selectable = !!selected && !!onSelectedChange;
   const navigate = useNavigate();
   const fromHere = useFromHere();
@@ -156,12 +160,13 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
           : sort.key === "category"
             ? findCategory(categories, t.category).label.toLowerCase()
             : t.name.toLowerCase();
-    return transactions.filter((t) => !removed.has(t.uuid)).sort((a, b) => {
+    const list = transactions.filter((t) => !removed.has(t.uuid)).sort((a, b) => {
       const [x, y] = [value(a), value(b)];
       const cmp = x < y ? -1 : x > y ? 1 : 0;
       return sort.desc ? -cmp : cmp;
     });
-  }, [transactions, sort, categories, removed]);
+    return limit ? list.slice(0, limit) : list;
+  }, [transactions, sort, categories, removed, limit]);
 
   if (!transactions.length) {
     return (
@@ -288,7 +293,7 @@ const TransactionTable = ({ transactions, emptyText, selected, onSelectedChange 
                     <Group gap={6} wrap="nowrap">
                       <ColorSwatch color={swatch(category.color)} size={8} withShadow={false} />
                       <Text size="xs" c="dimmed" truncate>
-                        {category.label} · {formatWhen(t, false)}
+                        {category.label} · {withYear ? formatDate(t.createdAt) : formatWhen(t, false)}
                       </Text>
                     </Group>
                   </div>

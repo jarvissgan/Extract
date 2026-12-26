@@ -22,7 +22,7 @@ import { useRangeTransactions } from "../hooks/useMonthTransactions";
 import { compactMoney, expensesOf, incomeOf, sumAmounts } from "../lib/transactions";
 
 const Reports = () => {
-  const { categories, formatMoney, hideAmounts } = useCurrentUser();
+  const { categories, currency, formatMoney, hideAmounts } = useCurrentUser();
   const isMobile = useIsMobile();
   const [months, setMonths] = useState("6");
   const count = Number(months);
@@ -73,7 +73,7 @@ const Reports = () => {
 
   const usedCategories = data.categoryRows.map((c) => ({ name: `cat_${c.value}`, label: c.label, color: c.color }));
   const net = income - spent;
-  const moneyAxis = { width: 48, tickFormatter: (v: number) => compactMoney(v, formatMoney, hideAmounts) };
+  const moneyAxis = { width: 48, tickFormatter: (v: number) => compactMoney(v, currency, hideAmounts) };
   const savingsRate = income > 0 ? (net / income) * 100 : null;
 
   return (

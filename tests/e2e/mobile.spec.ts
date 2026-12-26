@@ -205,3 +205,23 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await expect(row).toBeVisible();
   });
 }
+
+test("amounts in a currency with a long code fit on a phone", async ({ page }) => {
+  await devLogin(page, `sgd-${Date.now()}@e2e.local`);
+  await page.getByRole("textbox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "SGD" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/home\//);
+  await page.getByLabel("Quick add").fill("rent 3200");
+  await page.getByLabel("Quick add").press("Enter");
+  await expect(page.getByTestId("transaction-item")).toHaveCount(1);
+
+  await nav(page).getByRole("link", { name: "Reports" }).click();
+  const ticks = page.locator(".recharts-cartesian-axis-tick-value");
+  await expect(ticks.filter({ hasText: "3.2k" }).first()).toBeVisible();
+  // every label on the money axis is inside its card, which cuts off anything past its edge
+  const cutOff = await ticks.evaluateAll((all) =>
+    all.filter((t) => t.getBoundingClientRect().left < t.closest(".mantine-Card-root")!.getBoundingClientRect().left).map((t) => t.textContent)
+  );
+  expect(cutOff).toEqual([]);
+});

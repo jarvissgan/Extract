@@ -12,6 +12,8 @@ interface Props {
   bills: number;
   toCome: number;
   toComeCount: number;
+  // the recurring bills couldn't be loaded, so none are set aside
+  billsMissing?: boolean;
   overCategories: string[];
 }
 
@@ -29,7 +31,7 @@ const STATUS_COLOR: Record<Status, string> = {
 // what's set aside for those bills (striped), with a marker for how much you'd expect to have
 // spent by today: the bills so far, plus an even share of the rest. Spending past the marker
 // means you're running ahead of your budget.
-const BudgetPace = ({ month, spent, bills, toCome, toComeCount, overCategories }: Props) => {
+const BudgetPace = ({ month, spent, bills, toCome, toComeCount, billsMissing = false, overCategories }: Props) => {
   const { monthlyBudget, formatMoney, hideAmounts } = useCurrentUser();
   const isCurrent = month.isSame(dayjs(), "month");
   const days = month.daysInMonth();
@@ -55,8 +57,10 @@ const BudgetPace = ({ month, spent, bills, toCome, toComeCount, overCategories }
   }
 
   const outlook = budgetOutlook({ budget: monthlyBudget, spent, bills, toCome, today, days });
-  const { free, expected, flexibleUsed, daysLeft, perDay } = outlook;
+  const { expected, flexible, flexibleUsed, daysLeft, perDay } = outlook;
   const status = outlook.status as Status;
+  // over budget: by how much already, leaving out what's still due (mentioned below)
+  const free = status === "over" ? monthlyBudget - spent : outlook.free;
   const usedPercent = (spent / monthlyBudget) * 100;
   const toComePercent = Math.min(100 - Math.min(100, usedPercent), (toCome / monthlyBudget) * 100);
   const expectedPercent = Math.min(100, (expected / monthlyBudget) * 100);
@@ -74,7 +78,9 @@ const BudgetPace = ({ month, spent, bills, toCome, toComeCount, overCategories }
       ? `${formatMoney(spent - monthlyBudget)} more than your ${formatMoney(monthlyBudget)} budget${isCurrent ? " this month" : ""}.`
       : status === "short"
         ? `${formatMoney(monthlyBudget - spent)} is left of your budget, and ${formatMoney(toCome)} is still due.`
-        : status === "close"
+        : status === "close" && flexible === 0
+          ? "Your bills take up all of it."
+          : status === "close"
           ? `You've used ${Math.round(flexibleUsed)}% of ${hasBills ? "what's left after bills" : "your budget"}${isCurrent ? ` with ${daysLeft} day${daysLeft === 1 ? "" : "s"} to go` : ""}.`
           : status === "behind"
             ? `${formatMoney(spent - expected)} ahead of an even spend.`
@@ -158,7 +164,8 @@ const BudgetPace = ({ month, spent, bills, toCome, toComeCount, overCategories }
         {detail}
         {toCome > 0 &&
           status !== "short" &&
-          ` ${formatMoney(toCome)} is set aside for ${toComeCount === 1 ? "a bill" : `${toComeCount} bills`} due this month.`}
+          ` ${formatMoney(toCome)} is ${status === "over" ? "still due" : "set aside"} for ${toComeCount === 1 ? "a bill" : `${toComeCount} bills`}${status === "over" ? "" : " due"} this month.`}
+        {billsMissing && " Your recurring bills couldn't be loaded, so they aren't counted here. Refresh to try again."}
         {overCategories.length > 0 && ` Over budget in ${overCategories.join(", ")}.`}
       </Text>
     </Card>
