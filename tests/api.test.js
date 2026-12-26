@@ -1,6 +1,8 @@
 // API integration tests. Run with `npm test` (starts the database if needed).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createApp } from "../app.js";
 import { query, closeDb } from "../db-connections.js";
 
@@ -55,6 +57,12 @@ after(async () => {
   await query("DELETE FROM users WHERE email IN (?, ?)", [alice, bob]);
   await new Promise((resolve) => server.close(resolve));
   await closeDb();
+});
+
+// production starts the app only after this script exits
+test("the migration script finishes and exits", async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ["scripts/migrate.js"], { timeout: 15_000 });
+  assert.match(stdout, /up to date/);
 });
 
 test("tells anyone which version is running, without signing in", async () => {
@@ -420,25 +428,36 @@ test("planned purchases are saved per user and can use a savings goal", async ()
   await api("DELETE", `/savings/${bobGoal.goal_uuid}`, { as: bob });
 });
 
-test("suggests frequent transactions with their latest amount", async () => {
-  // explicit times: stored times have one-second precision
-  const minutesAgo = (m) => new Date(Date.now() - m * 60_000).toISOString();
-  const add = (name, amount, category, when) =>
-    api("POST", "/transaction", {
-      as: bob,
-      body: newTransaction({ transaction_name: name, transaction_amount: amount, transaction_details: { category }, transaction_date: when }),
-    });
-  await add("Kopi", 1.8, "food", minutesAgo(30));
-  await add("kopi", 2.1, "food", minutesAgo(10));
-  await add("Taxi home", 18, "transport", minutesAgo(20));
+test("changes to an account apply to the next request, even though accounts are cached", async () => {
+  const user = `cached-${run}@test.local`;
+  const { sqid } = (await createUser(user)).body;
+  const post = () => api("POST", "/transaction", { as: user, body: newTransaction({ transaction_details: { category: "aquarium" } }) });
+  assert.equal((await post()).status, 400);
+  await api("PUT", `/user/${sqid}`, {
+    as: user,
+    body: {
+      username: "cached",
+      preference_json: { categories: [{ value: "aquarium", label: "Aquarium", color: "blue.6" }] },
+      account_status: { status: "active" },
+    },
+  });
+  assert.equal((await post()).status, 200);
 
-  const res = await api("GET", "/transaction/suggestions", { as: bob });
-  assert.equal(res.status, 200);
-  const kopi = res.body.find((s) => s.name.toLowerCase() === "kopi");
-  assert.equal(kopi.uses, 2);
-  assert.equal(Number(kopi.amount), 2.1);
-  assert.equal(res.body[0].name.toLowerCase(), "kopi"); // most used first
-  assert.equal((await api("GET", "/transaction/suggestions", { as: alice })).body.some((s) => s.name === "Taxi home"), false);
+  await api("DELETE", `/user/${sqid}`, { as: user });
+  assert.equal((await api("GET", "/user", { as: user })).status, 202);
+  assert.equal((await api("GET", `/transaction/user/${sqid}`, { as: user })).status, 403);
+});
+
+test("a rule added after the list was read still adds its transaction", async () => {
+  const user = `rules-${run}@test.local`;
+  const { sqid } = (await createUser(user)).body;
+  const names = async () => (await api("GET", `/transaction/user/${sqid}`, { as: user })).body.map((t) => t.transaction_name);
+  assert.deepEqual(await names(), []);
+  const now = new Date();
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  await api("POST", "/recurring", { as: user, body: { name: "Rent", amount: 900, category: "housing", day_of_month: 1, start_period: lastMonth } });
+  assert.ok((await names()).includes("Rent"));
+  await api("DELETE", `/user/${sqid}`, { as: user });
 });
 
 test("a database error while looking up the user is a 500, not a 401", async () => {

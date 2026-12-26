@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import dayjs from "dayjs";
 import { useCurrentUser } from "./UserContext";
-import { useRangeTransactions } from "../hooks/useMonthTransactions";
+import { useTransactionData } from "./TransactionData";
 import { findCategory } from "../lib/transactions";
 import type { Transaction } from "../lib/types";
 import { buildBaseline, checkUnusual, unusualReason } from "../../shared/unusual.js";
@@ -27,8 +26,7 @@ const readExpected = () => {
 // Usual amounts from the last six months, for flagging transactions that are much bigger.
 export const UnusualProvider = ({ children }: { children: ReactNode }) => {
   const { categories, formatMoney } = useCurrentUser();
-  const [start, end] = useMemo(() => [dayjs().startOf("month").subtract(6, "month"), dayjs().endOf("month")], []);
-  const { transactions } = useRangeTransactions(start, end);
+  const { transactions } = useTransactionData();
   const baseline = useMemo(() => buildBaseline(transactions), [transactions]);
   const [expected, setExpectedSet] = useState(readExpected);
 

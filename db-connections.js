@@ -11,17 +11,26 @@ export const poolOptions = () => ({
   decimalNumbers: true,
 });
 
-const pool = mysql.createPool({ ...poolOptions(), connectionLimit: 10 });
-
-// Make NOW() / CURRENT_TIMESTAMP use UTC as well.
-pool.pool.on("connection", (conn) => conn.query("SET time_zone = '+00:00'"));
+// Opened by the first query, not on import: scripts that only need poolOptions (migrations)
+// couldn't exit otherwise, as the pool's idle timer keeps Node running.
+let pool;
+const getPool = () => {
+  if (!pool) {
+    // Up to 10 connections when busy; each one costs the database memory, so only 2 stay open
+    // after a quiet minute.
+    pool = mysql.createPool({ ...poolOptions(), connectionLimit: 10, maxIdle: 2, idleTimeout: 60_000 });
+    // Make NOW() / CURRENT_TIMESTAMP use UTC as well.
+    pool.pool.on("connection", (conn) => conn.query("SET time_zone = '+00:00'"));
+  }
+  return pool;
+};
 
 // Returns rows for SELECT, or the result header (insertId, affectedRows) otherwise.
 const query = async (sql, params = []) => {
-  const [results] = await pool.query(sql, params);
+  const [results] = await getPool().query(sql, params);
   return results;
 };
 
-const closeDb = () => pool.end();
+const closeDb = async () => pool?.end();
 
-export { pool, query, closeDb };
+export { query, closeDb };

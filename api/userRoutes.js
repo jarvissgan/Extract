@@ -1,7 +1,7 @@
 import { Router } from "express";
 import Sqids from "sqids";
 import { query } from "../db-connections.js";
-import { requireOwnSqid } from "./currentUser.js";
+import { forgetUser, requireOwnSqid } from "./currentUser.js";
 import { asyncRoute, parseOr400 } from "./validate.js";
 import { userSchema } from "../shared/schemas.js";
 
@@ -68,6 +68,7 @@ userRouter.post(
       new Date(),
       insert.insertId,
     ]);
+    forgetUser(sub);
 
     return res.status(200).json({ username: body.username, sqid, created_timestamp });
   })
@@ -93,6 +94,7 @@ userRouter.put(
         req.params.sqid,
       ]
     );
+    forgetUser(req.currentUser.sub);
 
     return res.status(200).json({ user_sqid: req.params.sqid, ...body, updated_timestamp });
   })
@@ -103,13 +105,14 @@ userRouter.delete(
   requireOwnSqid,
   asyncRoute(async (req, res) => {
     // delete child rows explicitly too, in case older tables have no ON DELETE CASCADE
-    const { user_id } = req.currentUser;
+    const { user_id, sub } = req.currentUser;
     await query("DELETE FROM recurring_transaction WHERE user_id = ?", [user_id]);
     await query("DELETE FROM planned_purchase WHERE user_id = ?", [user_id]);
     await query("DELETE FROM savings_entry WHERE user_id = ?", [user_id]);
     await query("DELETE FROM savings_goal WHERE user_id = ?", [user_id]);
     await query("DELETE FROM `transaction` WHERE user_id = ?", [user_id]);
     await query("DELETE FROM users WHERE user_id = ?", [user_id]);
+    forgetUser(sub);
     return res.status(200).json({ user_sqid: req.params.sqid, deleted_timestamp: new Date() });
   })
 );

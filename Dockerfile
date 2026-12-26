@@ -35,6 +35,9 @@ ENV APP_VERSION=$APP_VERSION \
     NODE_ENV=production \
     PORT=3000 \
     STATIC_DIR=/app/dist
+# Small servers: clean up memory sooner instead of letting it grow with every burst of
+# requests. The app normally uses well under half of this limit.
+ENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force

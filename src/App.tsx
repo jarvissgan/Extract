@@ -5,6 +5,7 @@ import AuthProvider from "./auth/AuthProvider";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { UserProvider } from "./context/UserContext";
 import AppRoutes from "./AppRoutes";
+import { TransactionDataProvider } from "./context/TransactionData";
 import { TransactionEntryProvider } from "./context/TransactionEntry";
 import { UnusualProvider } from "./context/UnusualContext";
 import { AppearanceProvider } from "./theme/Appearance";
@@ -27,11 +28,13 @@ const App = () => (
         <ModalsProvider>
           <AppNotifications />
           <UserProvider>
-            <UnusualProvider>
-              <TransactionEntryProvider>
-                <AppRoutes />
-              </TransactionEntryProvider>
-            </UnusualProvider>
+            <TransactionDataProvider>
+              <UnusualProvider>
+                <TransactionEntryProvider>
+                  <AppRoutes />
+                </TransactionEntryProvider>
+              </UnusualProvider>
+            </TransactionDataProvider>
           </UserProvider>
         </ModalsProvider>
       </AppearanceProvider>

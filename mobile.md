@@ -43,6 +43,13 @@ Most use is on phones. Treat 390px wide as the main layout and widen from there.
 - **Appearance:** three modes in `src/theme/Appearance.tsx`. A mode is butter yellow and pink
   with classic Pooh accents (`src/components/Pooh.tsx`) and **no gradients**; use
   `ctaProps(appearance)` for primary buttons instead of hard-coding a gradient.
+- **Reading transactions:** use `useRangeTransactions` (or `useTransactionData` for everything
+  recent). The last six months are loaded once and shared (`src/context/TransactionData.tsx`), so
+  don't add another request for data that's already there; after a change, call
+  `notifyTransactionsChanged()`.
+- **Server caches** (`api/cache.js`) are small and expire: the signed-in account for a minute, and
+  whether a recurring rule is due. Code that changes an account calls `forgetUser()`; code that
+  changes rules calls `refreshRecurring()`.
 - **Validation:** request bodies are checked with the zod schemas in `shared/schemas.js`, on
   both the API and the forms. Add new fields there first.
 - **Schema changes:** add a new numbered file in `db/migrations/`; never edit an applied one.

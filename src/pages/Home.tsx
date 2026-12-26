@@ -14,8 +14,8 @@ import RecurringSuggestions from "../components/RecurringSuggestions";
 import TransactionTable from "../components/TransactionTable";
 import UnusualTransactions from "../components/UnusualTransactions";
 import { useCurrentUser } from "../context/UserContext";
+import { useTransactionData } from "../context/TransactionData";
 import { useMonthTransactions, useSelectedMonth } from "../hooks/useMonthTransactions";
-import { useRecurringRules } from "../hooks/useRecurringRules";
 import { slideClass } from "../hooks/usePageSwipe";
 import { expensesOf, findCategory, sumAmounts } from "../lib/transactions";
 import type { Upcoming } from "../lib/types";
@@ -37,7 +37,7 @@ const Home = () => {
   const { transactions, spent, income, loading, error } = useMonthTransactions(month);
   const previous = useMonthTransactions(month.subtract(1, "month"));
 
-  const recurring = useRecurringRules();
+  const { rules, rulesLoading, rulesError, loadedAt } = useTransactionData();
 
   const isCurrentMonth = month.isSame(dayjs(), "month");
   const expenses = expensesOf(transactions);
@@ -50,15 +50,15 @@ const Home = () => {
   );
   const change = previousSoFar > 0 ? ((spent - previousSoFar) / previousSoFar) * 100 : null;
 
-  // bills and salary that haven't come yet; those still due this month aren't free to spend
+  // Bills and salary that haven't come yet; those still due this month aren't free to spend.
+  // Counted from when the transactions were loaded, not from now: a bill that has come due since
+  // isn't among them yet, and once it is it leaves this list, so it's never counted twice or missed.
   const upcoming: Upcoming[] = useMemo(
     () =>
-      (upcomingFrom(recurring.rules, new Date(), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
+      (upcomingFrom(rules, new Date(loadedAt), dayjs().add(DAYS_AHEAD, "day").endOf("day").toDate()) as Upcoming[]).filter(
         (u) => !isIgnored(u.name, ignoreRules)
       ),
-    // with the transactions too: loading them adds any bill now due, which must leave this list
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recurring.rules, ignoreRules, transactions]
+    [rules, loadedAt, ignoreRules]
   );
   const billsToCome = isCurrentMonth ? upcoming.filter((u) => u.type === "expense" && dayjs(u.date).isSame(month, "month")) : [];
 
@@ -72,7 +72,7 @@ const Home = () => {
       <MonthHeader title={`Hello, ${firstName}`} month={month} onMonthChange={setMonth} />
 
       <Box key={month.format("YYYY-MM")} className={slideClass(direction)}>
-      {loading || recurring.loading ? (
+      {loading || rulesLoading ? (
         <Center py="xl">
           <Loader />
         </Center>
@@ -86,10 +86,10 @@ const Home = () => {
               <BudgetPace
                 month={month}
                 spent={spent}
-                bills={sumAmounts(billsAmong(expenses, recurring.rules))}
+                bills={sumAmounts(billsAmong(expenses, rules))}
                 toCome={billsToCome.reduce((sum, b) => sum + b.amount, 0)}
                 toComeCount={billsToCome.length}
-                billsMissing={isCurrentMonth && recurring.error}
+                billsMissing={isCurrentMonth && rulesError}
                 overCategories={overCategories}
               />
               <QuickAddBar />
@@ -119,7 +119,7 @@ const Home = () => {
 
               <UnusualTransactions transactions={transactions} />
 
-              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} rules={recurring.rules} />}
+              {!wide && isCurrentMonth && <ComingUp upcoming={upcoming} rules={rules} />}
               {!wide && isCurrentMonth && <RecurringSuggestions />}
               {!wide && <CategoryBreakdown transactions={transactions} month={month} />}
 
@@ -130,7 +130,7 @@ const Home = () => {
             <Grid.Col span={4}>
               <Stack gap="md" pos="sticky" top={76}>
                 <CategoryBreakdown transactions={transactions} month={month} compact />
-                {isCurrentMonth && <ComingUp upcoming={upcoming} rules={recurring.rules} />}
+                {isCurrentMonth && <ComingUp upcoming={upcoming} rules={rules} />}
                 {isCurrentMonth && <RecurringSuggestions />}
               </Stack>
             </Grid.Col>

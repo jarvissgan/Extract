@@ -2,7 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { query } from "../db-connections.js";
 import { requireOwnSqid, requireSetUpUser } from "./currentUser.js";
-import { generateDueRecurring } from "./recurring.js";
+import { ensureRecurring } from "./recurring.js";
 import { asyncRoute, checkCategory, parseOr400 } from "./validate.js";
 import { bulkSchema, dateRangeSchema, importSchema, transactionSchema } from "../shared/schemas.js";
 
@@ -21,6 +21,10 @@ const toRow = (userId, t) => [
 const INSERT_COLUMNS =
   "transaction_uuid, user_id, transaction_name, transaction_amount, transaction_details, created_timestamp, transaction_type";
 
+// only what the app reads: lists can be long, so every extra column costs memory and bandwidth
+const LIST_COLUMNS =
+  "transaction_uuid, transaction_type, transaction_name, transaction_amount, transaction_details, created_timestamp, updated_timestamp, recurring_uuid";
+
 // Lists the signed-in user's transactions, newest first. Optionally filtered by an
 // ISO date-time range, e.g. ?startDate=2026-11-01T00:00:00+08:00&endDate=2026-11-30T23:59:59.999+08:00
 transactionRouter.get(
@@ -28,9 +32,9 @@ transactionRouter.get(
   requireOwnSqid,
   asyncRoute(async (req, res) => {
     const { user_id } = req.currentUser;
-    await generateDueRecurring(query, user_id);
+    await ensureRecurring(query, user_id);
 
-    let sql = "SELECT * FROM `transaction` WHERE user_id = ?";
+    let sql = `SELECT ${LIST_COLUMNS} FROM \`transaction\` WHERE user_id = ?`;
     const params = [user_id];
 
     if (req.query.startDate || req.query.endDate) {
@@ -45,38 +49,11 @@ transactionRouter.get(
   })
 );
 
-// The user's most-used transaction names from the last 6 months, each with its most
-// recent amount, type and details, for autocomplete and quick add.
-// (Registered before /transaction/:uuid so "suggestions" isn't read as a UUID.)
-transactionRouter.get(
-  "/transaction/suggestions",
-  requireSetUpUser,
-  asyncRoute(async (req, res) => {
-    const since = new Date(Date.now() - 183 * 864e5);
-    const rows = await query(
-      `SELECT transaction_name AS name, transaction_type AS type, transaction_amount AS amount,
-              transaction_details AS details, uses
-       FROM (
-         SELECT t.*,
-                ROW_NUMBER() OVER (PARTITION BY LOWER(transaction_name), transaction_type ORDER BY created_timestamp DESC) AS rn,
-                COUNT(*) OVER (PARTITION BY LOWER(transaction_name), transaction_type) AS uses
-         FROM \`transaction\` t
-         WHERE user_id = ? AND created_timestamp >= ?
-       ) latest
-       WHERE rn = 1
-       ORDER BY uses DESC, created_timestamp DESC
-       LIMIT 100`,
-      [req.currentUser.user_id, since]
-    );
-    res.json(rows);
-  })
-);
-
 transactionRouter.get(
   "/transaction/:uuid",
   requireSetUpUser,
   asyncRoute(async (req, res) => {
-    const [row] = await query("SELECT * FROM `transaction` WHERE transaction_uuid = ? AND user_id = ?", [
+    const [row] = await query(`SELECT ${LIST_COLUMNS} FROM \`transaction\` WHERE transaction_uuid = ? AND user_id = ?`, [
       req.params.uuid,
       req.currentUser.user_id,
     ]);

@@ -581,8 +581,10 @@ test("bills still to come are set aside from what's left to spend, and listed", 
 
 test("a bill stops being set aside once it's due, in a page left open", async ({ page }) => {
   const now = new Date();
-  const on28th = (hour: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 28, hour));
-  await page.clock.setFixedTime(on28th(11));
+  // bills are added at 12:00 UTC
+  const on28th = (hour: number, minute: number, second = 0) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 28, hour, minute, second));
+  await page.clock.setFixedTime(on28th(11, 59, 50));
   await page.route("**/recurring", (route) =>
     route.fulfill({
       json: [{ recurring_uuid: "rent", transaction_type: "expense", name: "Rent", amount: "300.00", category: "other", note: null, day_of_month: 28, active: 1, start_period: "2020-01", last_generated_period: null }],
@@ -591,12 +593,22 @@ test("a bill stops being set aside once it's due, in a page left open", async ({
   await signUp(page, "leftopen", "1000");
   await expect(page.getByTestId("left-to-spend")).toHaveText("$700.00");
 
-  // bills are added at 12:00 UTC; changing month loads the transactions again
-  await page.clock.setFixedTime(on28th(13));
-  await page.getByRole("button", { name: "Previous month" }).click();
-  await expect(page.getByText("Left over", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next month" }).click();
-  await expect(page.getByText(/^Left to spend/)).toBeVisible(); // this month again
+  const thereAndBack = async () => {
+    await page.getByRole("button", { name: "Previous month" }).click();
+    await expect(page.getByText("Left over", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(page.getByText(/^Left to spend/)).toBeVisible(); // this month again
+  };
+  // just due, but the transactions on screen are from before it: still set aside
+  await page.clock.setFixedTime(on28th(12, 0, 10));
+  await thereAndBack();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$700.00");
+
+  // loaded again since, even if the bills themselves can't be: no longer set aside
+  await page.unroute("**/recurring");
+  await page.route("**/recurring", (route) => route.abort());
+  await page.clock.setFixedTime(on28th(13, 0));
+  await thereAndBack();
   await expect(page.getByTestId("left-to-spend")).toHaveText("$1,000.00");
 });
 
@@ -777,4 +789,51 @@ test("an unusually big expense is flagged on Home and its page, until marked as 
   await expect(alert).toBeHidden();
   await page.goBack();
   await expect(page.getByLabel("Unusual transactions")).toBeHidden();
+});
+
+test("pages share one copy of recent transactions, refreshed when it's a minute old", async ({ page }) => {
+  await signUp(page, "shared", "500");
+  await addTransaction(page, "Groceries", "40");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$460.00");
+  await page.waitForLoadState("networkidle");
+
+  const lists: string[] = [];
+  let auth = "";
+  page.on("request", (r) => {
+    if (r.method() !== "GET" || !/\/api\/transaction\/user\//.test(r.url())) return;
+    lists.push(r.url());
+    auth = r.headers().authorization;
+  });
+  const open = (name: string) => page.locator(".mantine-AppShell-navbar a").filter({ hasText: name }).click();
+
+  await page.reload();
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$460.00");
+  await page.waitForLoadState("networkidle");
+  expect(lists).toHaveLength(1);
+
+  // moving around doesn't ask again
+  await open("Transactions");
+  await expect(page.getByRole("row", { name: /Groceries/ })).toBeVisible();
+  await open("Reports");
+  await expect(page.getByText("Income vs spending")).toBeVisible();
+  await open("Home");
+  await expect(page.getByTestId("left-to-spend")).toBeVisible();
+  expect(lists).toHaveLength(1);
+
+  // added on another device: picked up when a page is opened a minute later
+  const added = await page.request.post(lists[0].replace(/transaction\/user.*/, "transaction"), {
+    headers: { Authorization: auth },
+    data: { transaction_name: "From my phone", transaction_amount: 10, transaction_details: { category: "food" } },
+  });
+  expect(added.ok()).toBe(true);
+  await page.clock.setFixedTime(new Date(Date.now() + 61_000));
+  await open("Transactions");
+  await expect(page.getByRole("row", { name: /From my phone/ })).toBeVisible();
+
+  // a refresh that fails (offline) keeps the page as it was
+  await page.route("**/transaction/user/**", (route) => route.abort());
+  await page.clock.setFixedTime(new Date(Date.now() + 200_000));
+  await open("Home");
+  await expect(page.getByTestId("left-to-spend")).toHaveText("$450.00");
+  await expect(page.getByText("Couldn't load your transactions")).toBeHidden();
 });

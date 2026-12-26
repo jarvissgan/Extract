@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import {
   Alert,
@@ -36,6 +36,7 @@ import { findCategory, formatDateTime, toTransaction } from "../lib/transactions
 import { useRangeTransactions } from "../hooks/useMonthTransactions";
 import type { Transaction, TransactionRow, TransactionType } from "../lib/types";
 import { useCurrentUser } from "../context/UserContext";
+import { useTransactionData } from "../context/TransactionData";
 import { categoryFromRules, fieldErrors, isIgnored, transactionSchema, userSchema } from "../../shared/schemas.js";
 import { parseJson } from "../lib/types";
 
@@ -198,16 +199,29 @@ const TransactionDetail = () => {
     setDate(dayjs(t.createdAt).format("YYYY-MM-DD HH:mm:ss"));
   };
 
+  // shown straight away if it's among the recent transactions, then checked with the server
+  const { transactions: recent } = useTransactionData();
+  const recentRef = useRef(recent);
+  const editingRef = useRef(false);
+  useEffect(() => {
+    recentRef.current = recent;
+    editingRef.current = editing;
+  });
   useEffect(() => {
     if (!transaction_uuid) return;
     let cancelled = false;
+    const known = recentRef.current.find((t) => t.uuid === transaction_uuid);
+    if (known) {
+      setOriginal(known);
+      fillForm(known);
+    }
     api
       .get<TransactionRow>(`/transaction/${transaction_uuid}`)
       .then((res) => {
         if (cancelled) return;
         const t = toTransaction(res.data);
         setOriginal(t);
-        fillForm(t);
+        if (!editingRef.current) fillForm(t);
       })
       .catch((err) => {
         console.error(`Unable to load transaction ${transaction_uuid}`, err);
